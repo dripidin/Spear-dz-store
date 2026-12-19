@@ -1,22 +1,34 @@
 # SPEAR DZ (`Spear-DZ-v2`) — Migration Status & Schema Audit
 
-> Snapshot recorded on the `baseline-pre-v2` git baseline. Contains no secret values or customer PII.
+> Updated after the `speardz-v2` schema and data migration (orders excluded). Contains no secret values or customer PII.
 
 ---
 
-## 1. Target Supabase Project
+## 1. Supabase Projects & Backup
 
-- **Target Supabase Project Ref (configured in `.env.local`):** `whicjuopxnwhoxqgkrnf` (`spear-dz`, `eu-central-1`)
-- **Env Variables Used (`src/lib/db/supabase.ts`):** `SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` / `SUPABASE_SECRET_KEY` (values omitted)
-- **Live Migration Tracking (`supabase_migrations` schema):** Not present in `whicjuopxnwhoxqgkrnf`.
+- **TARGET Supabase Project (`speardz-v2`):**
+  - **Ref:** `tpngekdhrgfbgtsemtzu`
+  - **Project Name:** `speardz-v2`
+  - **Region:** `eu-west-1`
+  - **Status:** Schema applied (48 base tables, 55 RLS policies, 0 unexpected catalog diffs vs SOURCE) and non-order data migrated & verified (`docs/MIGRATION_VERIFICATION.md`).
+- **SOURCE Supabase Project (read-only legacy):**
+  - **Ref:** `whicjuopxnwhoxqgkrnf` (`spear-dz`, `eu-central-1`) — untouched (read-only).
+- **SOURCE Backup Manifest (gitignored):** `backups/source-2026-12-19_17-45-28/manifest.json` (all 27 SOURCE base tables exported with SHA-256 hashes; `pg_dump` skipped because `pg_dump` is not installed locally).
+- **Verification Report:** `docs/MIGRATION_VERIFICATION.md`
+- **Env Variables Used (`src/lib/db/supabase.ts` / `scripts/migrate-speardz-data.mjs`):** `SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `TARGET_SUPABASE_URL`, `TARGET_SUPABASE_SERVICE_ROLE_KEY`, `SETTINGS_ID` (values omitted).
 
 ---
 
-## 2. Existing Migration Files (None Confirmed Applied to Production)
+## 2. Migrations Applied to TARGET (`tpngekdhrgfbgtsemtzu`)
 
-No migration file below is confirmed applied to `whicjuopxnwhoxqgkrnf`. Live schema inspection confirmed the database is still on the original `Spear-dz` schema (27 base tables, 0 views).
+Applied in order to `tpngekdhrgfbgtsemtzu`:
 
-- `supabase/migrations/20261217_speardz_orvastore_full_bridge.sql` *(authoritative v2 non-destructive bridge)*
+1. `supabase/migrations/20261219_000000_legacy_baseline_snapshot.sql` *(programmatic snapshot of the 27 SOURCE tables, constraints, indexes, function, trigger)*
+2. `supabase/migrations/20261217_speardz_orvastore_full_bridge.sql` *(authoritative v2 non-destructive bridge — 21 new tables, 138 additive columns, triggers, functions, RLS)*
+3. `supabase/migrations/20261219_000001_legacy_policies_grants.sql` *(30 legacy RLS policies + `REVOKE ALL` on `contact_messages` and `storefront_config` for `anon, authenticated`)*
+
+### Legacy / Historical Migration Files (Not Applied Separately — Superseded by Snapshot + Bridge)
+
 - `migrations/20261107_000001_initial_schema.sql`
 - `migrations/20261108_000002_v2_1_deliveries_and_conversions.sql`
 - `migrations/20261109_emergency_containment.sql`
@@ -26,7 +38,7 @@ No migration file below is confirmed applied to `whicjuopxnwhoxqgkrnf`. Live sch
 - `migrations/20261203_000001_meta_capi_outbox_and_telemetry.sql`
 - `migrations/20261215_000001_orders_fbc_column.sql`
 
-*(Data backfill script `scripts/migrate-speardz-data.mjs` also targets `whicjuopxnwhoxqgkrnf`, has no `--dry-run` mode, and aborts until the bridge SQL is applied.)*
+*(Data migration script `scripts/migrate-speardz-data.mjs` now supports `--dry-run`, `--skip-orders` (default ON), explicit `SETTINGS_ID`, and a hard guard preventing writes to SOURCE `whicjuopxnwhoxqgkrnf`. Verified with `tests/migrations/migrate-speardz-dry-run.test.ts`.)*
 
 ---
 
