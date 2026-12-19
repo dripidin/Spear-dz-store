@@ -1,0 +1,169 @@
+[
+  {
+    "id": "fallback-e98469b7-a1fd-4ad8-95a4-923f2472beb5",
+    "orderNumber": "REROUTE-PACK2-PUSHED-01-4C2B17",
+    "customerName": "Amine Reroute",
+    "customerPhone": "0770998877",
+    "customerPhone2": null,
+    "wilayaCode": 16,
+    "wilayaName": "Alger",
+    "communeName": "Hydra",
+    "deliveryType": "DOMICILE",
+    "deliveryAddress": "Rue 2",
+    "packId": "PACK2",
+    "productName": "Pack 2",
+    "productPrice": 12950,
+    "shippingFee": 500,
+    "totalPayable": 13450,
+    "status": "PENDING",
+    "originHub": "BISKRA_07",
+    "createdAt": "2026-12-17T21:04:01.716Z",
+    "remarks": [
+      {
+        "event": "ORDER_CONVERSION",
+        "switch_status": "switched",
+        "conversion_sequence": 985226,
+        "timestamp_utc": "2026-12-17T21:04:01.716Z",
+        "operator": "Admin",
+        "reason": "Customer redirect",
+        "childOrderId": "REROUTE-PACK2-PUSHED-01-4C2B17",
+        "redex_tracking_code": null,
+        "maj_pushed": false,
+        "compact_maj": "SWITCH -> Amine Reroute | Tel: 0770998877 | W16 Hydra (DOM) | COD: 13450 DA | Ref: PACK2-PUSHED-01",
+        "override_applied": true,
+        "diff": {
+          "customer": {
+            "from": "Nabil Cherif",
+            "to": "Amine Reroute"
+          },
+          "phone": {
+            "from": "0661234567",
+            "to": "0770998877"
+          },
+          "wilaya": {
+            "from": "Alger",
+            "to": "Alger"
+          },
+          "commune": {
+            "from": "Kouba",
+            "to": "Hydra"
+          },
+          "shippingFee": {
+            "from": 500,
+            "to": 500
+          },
+          "total": {
+            "from": 13450,
+            "to": 13450
+          }
+        }
+      }
+    ],
+    "isSwitched": true,
+    "sourceOrderId": "9eb21846-c131-43f9-ade5-284b37f30539",
+    "metadata": {
+      "sourceOrderId": "9eb21846-c131-43f9-ade5-284b37f30539",
+      "sourceOrderNumber": "PACK2-PUSHED-01",
+      "packId": "PACK2",
+      "source": "order_reroute_action"
+    }
+  },
+  {
+    "id": "9ba62bad-bd96-4db2-ae04-935cea6775e4",
+    "orderNumber": "PACK1-440103",
+    "customerName": "Kamel Legacy",
+    "customerPhone": "0772112233",
+    "customerPhone2": null,
+    "wilayaCode": 16,
+    "wilayaName": "Alger",
+    "communeName": "Hydra",
+    "deliveryType": "DOMICILE",
+    "deliveryAddress": "Rue 7",
+    "packId": "PACK1",
+    "productName": "Pack 1 Pro",
+    "productPrice": 4950,
+    "shippingFee": 500,
+    "totalPayable": 5450,
+    "status": "PENDING",
+    "originHub": "BISKRA_07",
+    "createdAt": "2026-12-17T19:15:14.434Z",
+    "idempotencyKey": "attr-test-legacy-idemp-123456",
+    "payloadHash": "2c1dc36fe38dad70a08dbbb77177872a95a267ad426ff966d5e7cf81315fb36a",
+    "fbclid": "IwAR_legacy_fallback",
+    "fbc": "fb.1.1733170002222.IwAR_legacy_fallback",
+    "fbp": "fb.1.1733170002000.99001122",
+    "attributionSource": "facebook_ads",
+    "redexTrackingId": null,
+    "isSpam": false,
+    "riskDecision": "ALLOW"
+  },
+  {
+    "id": "fallback-b34abf36-552e-4e34-a118-ae919df4d619",
+    "orderNumber": "REROUTE-PACK2-PUSHED-01-E9B7F1",
+    "customerName": "Amine Reroute",
+    "customerPhone": "0770998877",
+    "customerPhone2": null,
+    "wilayaCode": 16,
+    "wilayaName": "Alger",
+    "communeName": "Hydra",
+    "deliveryType": "DOMICILE",
+    "deliveryAddress": "Rue 2",
+    "packId": "PACK2",
+    "productName": "Pack 2",
+    "productPrice": 12950,
+    "shippingFee": 500,
+    "totalPayable": 13450,
+    "status": "PENDING",
+    "originHub": "BISKRA_07",
+    "createdAt": "2026-12-17T19:15:09.346Z",
+    "remarks": [
+      {
+        "event": "ORDER_CONVERSION",
+        "switch_status": "switched",
+        "conversion_sequence": 540368,
+        "timestamp_utc": "2026-12-17T19:15:09.346Z",
+        "operator": "Admin",
+        "reason": "Customer redirect",
+        "childOrderId": "REROUTE-PACK2-PUSHED-01-E9B7F1",
+        "redex_tracking_code": null,
+        "maj_pushed": false,
+        "compact_maj": "SWITCH -> Amine Reroute | Tel: 0770998877 | W16 Hydra (DOM) | COD: 13450 DA | Ref: PACK2-PUSHED-01",
+        "override_applied": true,
+        "diff": {
+          "customer": {
+            "from": "Nabil Cherif",
+            "to": "Amine Reroute"
+          },
+          "phone": {
+            "from": "0661234567",
+            "to": "0770998877"
+          },
+          "wilaya": {
+            "from": "Alger",
+            "to": "Alger"
+          },
+          "commune": {
+            "from": "Kouba",
+            "to": "Hydra"
+          },
+          "shippingFee": {
+            "from": 500,
+            "to": 500
+          },
+          "total": {
+            "from": 13450,
+            "to": 13450
+          }
+        }
+      }
+    ],
+    "isSwitched": true,
+    "sourceOrderId": "4a5e976a-2cde-4ed5-94a5-0beb7c828af9",
+    "metadata": {
+      "sourceOrderId": "4a5e976a-2cde-4ed5-94a5-0beb7c828af9",
+      "sourceOrderNumber": "PACK2-PUSHED-01",
+      "packId": "PACK2",
+      "source": "order_reroute_action"
+    }
+  }
+]

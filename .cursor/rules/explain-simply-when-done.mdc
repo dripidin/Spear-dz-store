@@ -1,0 +1,26 @@
+---
+description: After every finished task, explain the result in plain language a store owner can follow.
+alwaysApply: true
+---
+
+# Explain simply when done
+
+When the work is finished, always end with a short wrap-up a non-developer store owner can follow. Do this every time, even for small fixes. Do not bury the result in technical notes.
+
+## What to cover
+
+1. **What changed** — one or two sentences in everyday words.
+2. **Where to look** — the page, menu, or button to click (for example: Dashboard → Products).
+3. **What they can do now** — the new action they can take, or that the problem is gone.
+
+Skip jargon unless the user already used those words. Do not lead with file names, APIs, commits, or component names. Those details may follow only if they asked.
+
+## BAD vs GOOD
+
+**BAD** — too technical, no next step:
+
+> Refactored the cart hydration path and wired `useCheckoutStore` into the order summary client component. Deploy when ready.
+
+**GOOD** — what changed, where to click, what they can do now:
+
+> Your checkout page now keeps the cart when someone refreshes. Open the site, add an item, go to Checkout, and refresh the page. The items should still be there, so customers will not lose their cart before paying.
