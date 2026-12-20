@@ -13,16 +13,16 @@ import { ALGERIA_69_WILAYAS } from "@/lib/types/checkout";
 export const dynamic = "force-dynamic";
 
 const MCP_SERVER_INFO = {
-  name: "orva-store-mcp",
+  name: "spear-dz-mcp",
   title: "SPEAR DZ Algeria Catalog & Delivery MCP Server",
   version: "1.0.0",
 };
 
 const MCP_TOOLS = [
   {
-    name: "list_orva_products",
+    name: "list_spear_products",
     description:
-      "List all published high-tech packs and electronics kits on SPEAR DZ Algeria (spear-dz.com) with prices in DZD and canonical URLs.",
+      "List all published high-tech packs and electronics kits on SPEAR DZ Algeria (speardz.vercel.app) with prices in DZD and canonical URLs.",
     inputSchema: {
       type: "object",
       properties: {
@@ -131,7 +131,7 @@ export async function POST(request: NextRequest) {
         ? (body.params.arguments as Record<string, unknown>)
         : {};
 
-    if (toolName === "list_orva_products") {
+    if (toolName === "list_spear_products" || toolName === "list_orva_products") {
       const q = String(args.query ?? "")
         .trim()
         .toLowerCase();

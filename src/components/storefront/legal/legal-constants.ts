@@ -1,4 +1,8 @@
-export const ORVA_LEGAL_ORIGIN = "https://spear-dz.com";
+export const ORVA_LEGAL_ORIGIN = (
+  process.env.NEXT_PUBLIC_APP_URL ||
+  process.env.APP_URL ||
+  "https://speardz.vercel.app"
+).replace(/\/+$/, "");
 export const ORVA_LEGAL_EMAIL = "contact@spear-dz.com";
 export const ORVA_LEGAL_PHONE = "+213555000000";
 export const ORVA_LEGAL_PHONE_DISPLAY = "0555 00 00 00";

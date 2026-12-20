@@ -1137,7 +1137,7 @@ export async function GET(request: NextRequest) {
 
           combinedOrders.push({
             orderId: id,
-            storeId: row.store_id || "orvastore",
+            storeId: row.store_id || "spear_dz",
             fullName: row.full_name || row.customer_name || "—",
             phone: row.phone || row.customer_phone || "",
             wilaya: row.wilaya || formatWilayaLabel(row.wilaya_code, row.wilaya_name || row.delivery_wilaya),
@@ -1230,7 +1230,7 @@ export async function GET(request: NextRequest) {
 
       combinedOrders.push({
         orderId: id,
-        storeId: fbAny.storeId || "orvastore",
+        storeId: fbAny.storeId || "spear_dz",
         fullName: fb.customerName || "—",
         phone: fb.customerPhone || "",
         wilaya: formatWilayaLabel(fb.wilayaCode, fb.wilayaName),

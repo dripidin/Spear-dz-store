@@ -21,6 +21,7 @@ function resolveUpsellSecret(): string {
     process.env.ADMIN_JWT_SECRET ||
     process.env.ADMIN_SESSION_SECRET ||
     process.env.ADMIN_PASSWORD ||
+    process.env.SPEAR_ADMIN_PASSWORD ||
     process.env.ORVA_ADMIN_PASSWORD;
 
   if (secret && secret.trim().length >= 16) {

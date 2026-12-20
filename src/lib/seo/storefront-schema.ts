@@ -1,6 +1,10 @@
 import type { StoreProduct } from "@/lib/catalog/types";
 
-export const SPEAR_CANONICAL_ORIGIN = "https://spear-dz.com";
+export const SPEAR_CANONICAL_ORIGIN = (
+  process.env.NEXT_PUBLIC_APP_URL ||
+  process.env.APP_URL ||
+  "https://speardz.vercel.app"
+).replace(/\/+$/, "");
 export const SPEAR_CONTACT_PHONE = "+213555000000";
 export const SPEAR_CONTACT_PHONE_DISPLAY = "0555 00 00 00";
 export const SPEAR_CONTACT_EMAIL = "contact@spear-dz.com";

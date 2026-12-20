@@ -13,7 +13,11 @@ import { z } from "zod";
 export const TIKTOK_API_BASE_URL = "https://business-api.tiktok.com/open_api/v1.3";
 export const TIKTOK_SANDBOX_API_BASE_URL = "https://sandbox-ads.tiktok.com/open_api/v1.3";
 export const TIKTOK_OAUTH_AUTHORIZE_URL = "https://business-api.tiktok.com/portal/auth";
-export const CANONICAL_ORVA_PRODUCTION_ORIGIN = "https://spear-dz.com";
+export const CANONICAL_ORVA_PRODUCTION_ORIGIN = (
+  process.env.NEXT_PUBLIC_APP_URL ||
+  process.env.APP_URL ||
+  "https://speardz.vercel.app"
+).replace(/\/+$/, "");
 export const DEFAULT_TIKTOK_API_VERSION = "v1.3";
 export const SUPPORTED_TIKTOK_API_VERSIONS = ["v1.3"] as const;
 export const DEFAULT_ORVA_STORE_ID = "orvastore";

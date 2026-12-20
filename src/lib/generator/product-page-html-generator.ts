@@ -335,7 +335,7 @@ export function generateProductPageHtml(options: GeneratorOptions): string {
   const sectionsHtml = layoutConfig.desktopSectionOrder.map(renderSection).filter(Boolean).join("\n");
 
   const cleanSlug = storePage.slug.replace(/^products\//, "").replace(/\.html$/, "");
-  const siteOrigin = (process.env.NEXT_PUBLIC_APP_URL || "https://www.spear-dz.com").replace(/\/$/, "");
+  const siteOrigin = (process.env.NEXT_PUBLIC_APP_URL || "https://speardz.vercel.app").replace(/\/$/, "");
   const canonicalPath = isProduction
     ? storePage.publicUrl
       ? storePage.publicUrl.replace(/\.html$/, "")

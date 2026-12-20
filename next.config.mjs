@@ -20,10 +20,7 @@ export default function nextConfig(phase) {
       unoptimized: false,
       formats: ["image/avif", "image/webp"],
       remotePatterns: [
-        { protocol: "https", hostname: "media.orva-store.com" },
-        { protocol: "https", hostname: "www.media.orva-store.com" },
-        { protocol: "https", hostname: "orva-store.com" },
-        { protocol: "https", hostname: "www.orva-store.com" },
+        { protocol: "https", hostname: "tpngekdhrgfbgtsemtzu.supabase.co" },
       ],
     },
     trailingSlash: true,
@@ -54,16 +51,64 @@ export default function nextConfig(phase) {
     async redirects() {
       return [
         {
-          source: "/",
-          has: [{ type: "host", value: "www.orva-store.com" }],
-          destination: "https://orva-store.com/",
-          permanent: true,
+          source: "/pack1",
+          destination: "/p/pack_hightech_5in1/",
+          statusCode: 301,
         },
         {
-          source: "/:path((?!api/).+)",
-          has: [{ type: "host", value: "www.orva-store.com" }],
-          destination: "https://orva-store.com/:path*",
-          permanent: true,
+          source: "/pack1/",
+          destination: "/p/pack_hightech_5in1/",
+          statusCode: 301,
+        },
+        {
+          source: "/pack2",
+          destination: "/p/pack_sound_4in1/",
+          statusCode: 301,
+        },
+        {
+          source: "/pack2/",
+          destination: "/p/pack_sound_4in1/",
+          statusCode: 301,
+        },
+        {
+          source: "/pack3",
+          destination: "/p/speaker_mic_bs232/",
+          statusCode: 301,
+        },
+        {
+          source: "/pack3/",
+          destination: "/p/speaker_mic_bs232/",
+          statusCode: 301,
+        },
+        {
+          source: "/pack-2",
+          destination: "/p/pack_sound_4in1/",
+          statusCode: 301,
+        },
+        {
+          source: "/pack-2/",
+          destination: "/p/pack_sound_4in1/",
+          statusCode: 301,
+        },
+        {
+          source: "/pack-3",
+          destination: "/p/speaker_mic_bs232/",
+          statusCode: 301,
+        },
+        {
+          source: "/pack-3/",
+          destination: "/p/speaker_mic_bs232/",
+          statusCode: 301,
+        },
+        {
+          source: "/speaker",
+          destination: "/p/speaker_mic_bs232/",
+          statusCode: 301,
+        },
+        {
+          source: "/speaker/",
+          destination: "/p/speaker_mic_bs232/",
+          statusCode: 301,
         },
         {
           source: "/admin.html",

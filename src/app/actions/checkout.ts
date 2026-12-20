@@ -136,7 +136,7 @@ async function triggerTelegramAlert(params: {
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;");
 
-    const appUrl = (process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || "https://www.spear-dz.com").replace(
+    const appUrl = (process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || "https://speardz.vercel.app").replace(
       /\/$/,
       "",
     );
@@ -521,7 +521,8 @@ export async function submitCodOrderAction(submission: CodOrderSubmission): Prom
     const validated = parseResult.data;
     const key = validated.idempotencyKey;
     const payloadHash = computeCanonicalPayloadHash(validated);
-    const useInMemoryCoalescing = process.env.ORVA_DISABLE_IN_MEMORY_DEDUP !== "1";
+    const useInMemoryCoalescing =
+      (process.env.SPEAR_DISABLE_IN_MEMORY_DEDUP ?? process.env.ORVA_DISABLE_IN_MEMORY_DEDUP) !== "1";
 
     // Concurrent request deduplication (within single instance):
     // Verify payloadHash before coalescing so concurrent tampering is rejected with 409 PayloadMismatch
@@ -814,7 +815,7 @@ async function executeCodOrderSubmission(
           order_number: orderNumber,
           idempotency_key: validated.idempotencyKey,
           payload_hash: payloadHash,
-          store_id: "orvastore",
+          store_id: "spear_dz",
           full_name: validated.customerName,
           customer_name: validated.customerName,
           phone: normalizedPhone,
@@ -1038,7 +1039,7 @@ async function executeCodOrderSubmission(
             );
             const legacyCore = {
               order_id: orderNumber,
-              store_id: "orvastore",
+              store_id: "spear_dz",
               full_name: validated.customerName,
               phone: normalizedPhone,
               wilaya: wilayaFull,

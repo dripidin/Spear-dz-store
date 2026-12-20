@@ -978,7 +978,7 @@ export async function sendOptionalTikTokLeadTelegramAlert(
       chatId = `-100${chatId}`;
     }
 
-    const appUrl = (process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || "https://spear-dz.com").replace(
+    const appUrl = (process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || "https://speardz.vercel.app").replace(
       /\/$/,
       "",
     );

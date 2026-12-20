@@ -447,7 +447,11 @@ export function normalizeUsdToDzdRate(raw?: unknown): number {
 }
 
 export function isServerDemoMode(): boolean {
-  return process.env.ORVA_DEMO_MODE === "true" || process.env.NEXT_PUBLIC_ALLOW_DEMO_MODE === "true";
+  return (
+    process.env.SPEAR_DEMO_MODE === "true" ||
+    process.env.ORVA_DEMO_MODE === "true" ||
+    process.env.NEXT_PUBLIC_ALLOW_DEMO_MODE === "true"
+  );
 }
 
 interface DbQueryError {

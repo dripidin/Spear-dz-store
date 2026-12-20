@@ -15,6 +15,7 @@
 import { createClient } from "@supabase/supabase-js";
 import dotenv from "dotenv";
 
+import { STOREFRONT_PACKS } from "../src/data/storefront-packs.data.mjs";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -171,90 +172,79 @@ async function uploadLocalImages({ targetClient, rootDir, dryRun, log, warn }) {
 
 function buildCatalogData(urlMap, catBySlug) {
   const img = (p) => urlMap.get(p) || p;
-  return [
+  const specs = [
     {
-      slug: "pack_hightech_5in1",
+      packKey: "PACK1",
       sku: "SPDZ-PACK1",
-      name: "عرض النخبة 5 في 1 (PACK HIGH-TECH 5 EN 1)",
-      name_fr: "PACK HIGH-TECH 5 EN 1 (Offre Élite)",
-      short_description:
-        "هاتف Buzz Prime+ 7 (128GB / 10GB RAM) + سماعات P9 + باور بانك 10000mAh + شاحن 25W + كابل 3 في 1",
-      description:
-        "باقة التكنولوجيا الكاملة من SPEAR DZ: هاتف ذكي Buzz Prime+ 7 مع 4 ملحقات أصلية جاهزة للاستخدام مع ضمان وتوصيل لـ 69 ولاية والدفع عند الاستلام.",
-      category_id: catBySlug.get("tech-bundles") || null,
-      base_price: 20400,
-      original_price: 24900,
-      compare_price: 24900,
+      categorySlug: "tech-bundles",
       cost_price: 17800,
-      savings: 4500,
-      currency: "DZD",
-      status: "PUBLISHED",
-      active: true,
       is_bundle: true,
-      is_featured: true,
-      stock_quantity: 50,
-      galleryUrls: [
-        img("/images/products/pack.jpg"),
-        img("/images/products/Smartphone.jpg"),
-        img("/images/products/Headphones.jpg"),
-        img("/images/products/Power bank.jpg"),
-        img("/images/products/Charger.jpg"),
-        img("/images/products/Cable.jpg"),
-        img("/images/bundle/Close_up_product_angle_display_2K_20261013015650.jpg"),
-      ],
-      variants: [{ label: "الباقة الكاملة (Standard)", sku: "SPDZ-PACK1-STD", price_override: null, stock: 50 }],
+      sortOrder: 1,
+      variantLabel: "الباقة الكاملة (Standard)",
+      variantSku: "SPDZ-PACK1-STD",
     },
     {
-      slug: "pack_sound_4in1",
+      packKey: "PACK2",
       sku: "SPDZ-PACK2",
-      name: "عرض الصوت والطاقة 4 في 1 (PACK SOUND & POWER)",
-      name_fr: "PACK SOUND & POWER 4 EN 1",
-      short_description: "مكبر صوت Honba BS-232 مع ميكروفون + سماعات P9 + باور بانك HOCO 10000mAh + كابل 3 في 1",
-      description:
-        "باقة الصوتيات والطاقة المتكاملة من SPEAR DZ بصوت نقي وبطارية متنقلة عالية السعة وتوصيل لجميع الولايات.",
-      category_id: catBySlug.get("audio-accessories") || null,
-      base_price: 6600,
-      original_price: 10500,
-      compare_price: 10500,
+      categorySlug: "audio-accessories",
       cost_price: 4900,
-      savings: 3900,
-      currency: "DZD",
-      status: "PUBLISHED",
-      active: true,
       is_bundle: true,
-      is_featured: true,
-      stock_quantity: 50,
-      galleryUrls: [
-        img("/images/pack-2.jpg"),
-        img("/images/products/Headphones.jpg"),
-        img("/images/products/Power bank.jpg"),
-        img("/images/products/Cable.jpg"),
-      ],
-      variants: [{ label: "باقة الصوت والطاقة 4 في 1", sku: "SPDZ-PACK2-STD", price_override: null, stock: 50 }],
+      sortOrder: 2,
+      variantLabel: "باقة الصوت والطاقة 4 في 1",
+      variantSku: "SPDZ-PACK2-STD",
     },
     {
-      slug: "speaker_mic_bs232",
+      packKey: "PACK3",
       sku: "SPDZ-PACK3",
-      name: "مكبر صوت بلوتوث BS-232A مع ميكروفون كاريوكي",
-      name_fr: "Enceinte Bluetooth BS-232A + Microphone Karaoké",
-      short_description: "مكبر صوت مزدوج قوي بإضاءة LED مع ميكروفون كاريوكي سلكي ودعم USB/TF/AUX",
-      description: "مكبر الصوت الأصلي Tiba / Honba BS-232A مع ميكروفون كاريوكي مرفق وجودة صوت عالية للرحلات والمنزل.",
-      category_id: catBySlug.get("audio-accessories") || null,
-      base_price: 5600,
-      original_price: 7500,
-      compare_price: 7500,
+      categorySlug: "audio-accessories",
       cost_price: 2900,
-      savings: 1900,
-      currency: "DZD",
-      status: "PUBLISHED",
-      active: true,
       is_bundle: false,
-      is_featured: true,
-      stock_quantity: 50,
-      galleryUrls: [img("/images/speaker-mic.jpg")],
-      variants: [{ label: "BS-232A + ميكروفون كاريوكي", sku: "SPDZ-PACK3-STD", price_override: null, stock: 50 }],
+      sortOrder: 3,
+      variantLabel: "BS-232A + ميكروفون كاريوكي",
+      variantSku: "SPDZ-PACK3-STD",
     },
   ];
+
+  return specs.map((spec) => {
+    const pack = STOREFRONT_PACKS[spec.packKey];
+    const galleryUrls = (pack.galleryImages ?? [pack.heroImage]).map((p) => img(p));
+    const crossSellPack = STOREFRONT_PACKS[pack.crossSellTargetId];
+    const crossSellSlug = crossSellPack ? crossSellPack.slug : "";
+
+    return {
+      slug: pack.slug,
+      sku: spec.sku,
+      name: pack.nameAr,
+      name_fr: pack.nameFr,
+      short_description: pack.subtitleAr,
+      description: pack.descriptionAr,
+      category_id: catBySlug.get(spec.categorySlug) || null,
+      base_price: pack.priceDzd,
+      original_price: pack.originalPriceDzd,
+      compare_price: pack.originalPriceDzd,
+      cost_price: spec.cost_price,
+      savings: pack.savingsDzd,
+      currency: "DZD",
+      status: "PUBLISHED",
+      active: true,
+      is_bundle: spec.is_bundle,
+      is_featured: true,
+      stock_quantity: 50,
+      galleryUrls,
+      metadata: {
+        images: galleryUrls,
+        subtitle: pack.subtitleAr,
+        sortOrder: spec.sortOrder,
+        landing: {
+          badgeAr: pack.badgeAr,
+          highlightsAr: pack.highlightsAr,
+          boxItems: pack.boxItems,
+          crossSellSlug,
+        },
+      },
+      variants: [{ label: spec.variantLabel, sku: spec.variantSku, price_override: null, stock: 50 }],
+    };
+  });
 }
 
 async function seedCategoriesAndProducts({ targetClient, urlMap, dryRun, log }) {
@@ -301,6 +291,7 @@ async function seedCategoriesAndProducts({ targetClient, urlMap, dryRun, log }) 
       product_private: catalog.length,
       product_media: mediaTotal,
       variants: variantsTotal,
+      catalogPayloads: catalog.map(({ slug, metadata }) => ({ slug, metadata })),
     };
   }
 
@@ -320,7 +311,6 @@ async function seedCategoriesAndProducts({ targetClient, urlMap, dryRun, log }) 
       .upsert(
         {
           ...prodRow,
-          metadata: { images: galleryUrls, highlights: [item.short_description], store: "spear_dz" },
           updated_at: new Date().toISOString(),
         },
         { onConflict: "slug" },
@@ -383,6 +373,7 @@ async function seedCategoriesAndProducts({ targetClient, urlMap, dryRun, log }) 
     product_private: catalog.length,
     product_media: writtenMedia,
     variants: writtenVariants,
+    catalogPayloads: catalog.map(({ slug, metadata }) => ({ slug, metadata })),
   };
 }
 
@@ -700,6 +691,7 @@ export async function runMigration({
     envPresence: settingsResult.envPresence,
     settingsId: settingsResult.settingsId,
     settingsPayload: settingsResult.settingsPayload,
+    catalogPayloads: catalogCounts.catalogPayloads,
   };
 }
 

@@ -5,7 +5,7 @@ import { getDatabaseClient, isDatabaseConfigured, isUsingMockDatabaseClient } fr
 
 import crypto from "node:crypto";
 
-export const STAFF_COOKIE = "orva_staff_session";
+export const STAFF_COOKIE = "spear_staff_session";
 export const STAFF_SESSION_TTL_SECONDS = 12 * 60 * 60;
 export const STAFF_REVOCATION_TABLE = "confirmation_session_revocations";
 
@@ -55,6 +55,7 @@ function getStaffSecret(): string {
     process.env.ADMIN_JWT_SECRET ||
     process.env.ADMIN_SESSION_SECRET ||
     process.env.ADMIN_PASSWORD ||
+    process.env.SPEAR_ADMIN_PASSWORD ||
     process.env.ORVA_ADMIN_PASSWORD;
 
   if (configured && configured.trim().length >= 16) {

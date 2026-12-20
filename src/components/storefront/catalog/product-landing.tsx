@@ -10,7 +10,11 @@ import { getCachedPublicSettingsSnapshot } from "@/lib/settings/server";
 
 export function productMetadata(product: StoreProduct): Metadata {
   const { landing } = product;
-  const canonicalUrl = `https://spear-dz.com${product.route}`;
+  const baseOrigin = (process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || "https://speardz.vercel.app").replace(
+    /\/+$/,
+    "",
+  );
+  const canonicalUrl = `${baseOrigin}${product.route}`;
   return {
     title: landing.seo.title,
     description: landing.seo.description,

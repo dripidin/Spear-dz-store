@@ -1128,7 +1128,7 @@ export async function testTelegramNotificationInternal(
   }
 
   const sampleOrderNumber = "SPDZ-20400";
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || "https://spear-dz.com").replace(
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || "https://speardz.vercel.app").replace(
     /\/$/,
     "",
   );
@@ -1910,7 +1910,11 @@ export async function getMediaBridgeConfigInternal(): Promise<{
   secret: string;
 }> {
   await getAdminSettingsInternal();
-  const publicBaseUrl = (process.env.MEDIA_PUBLIC_BASE_URL || "https://spear-dz.com").replace(/\/+$/, "");
+  const publicBaseUrl = (
+    process.env.MEDIA_PUBLIC_BASE_URL ||
+    process.env.NEXT_PUBLIC_APP_URL ||
+    "https://speardz.vercel.app"
+  ).replace(/\/+$/, "");
   const endpoint = (process.env.MEDIA_UPLOAD_ENDPOINT || `${publicBaseUrl}/api-media.php`).trim();
   const secret = (process.env.MEDIA_UPLOAD_SECRET || fallbackMediaBridgeSecret || "").trim();
   return { publicBaseUrl, endpoint, secret };

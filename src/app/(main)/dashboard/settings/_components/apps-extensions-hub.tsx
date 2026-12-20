@@ -64,7 +64,10 @@ export function AppsExtensionsHub({
   const feedRelativePath = "/api/catalog/feed.xml";
 
   const copyFeedUrl = async () => {
-    const origin = typeof window !== "undefined" ? window.location.origin : "https://www.spear-dz.com";
+    const origin =
+    typeof window !== "undefined"
+      ? window.location.origin
+      : process.env.NEXT_PUBLIC_APP_URL || "https://speardz.vercel.app";
     try {
       await navigator.clipboard.writeText(`${origin}${feedRelativePath}`);
       setCopiedFeed(true);

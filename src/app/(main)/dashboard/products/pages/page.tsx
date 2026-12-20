@@ -614,7 +614,8 @@ export default function StorePagesAndSitemapPage() {
                   <div key={entry.url} className="pl-4 text-emerald-400">
                     &lt;url&gt;
                     <br />
-                    &nbsp;&nbsp;&lt;loc&gt;https://www.spear-dz.com{entry.url}&lt;/loc&gt;
+                    &nbsp;&nbsp;&lt;loc&gt;{process.env.NEXT_PUBLIC_APP_URL || "https://speardz.vercel.app"}
+                {entry.url}&lt;/loc&gt;
                     <br />
                     &nbsp;&nbsp;&lt;lastmod&gt;{entry.lastModified.slice(0, 10)}&lt;/lastmod&gt;
                     <br />

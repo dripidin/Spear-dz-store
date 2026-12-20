@@ -41,7 +41,7 @@ export function WebMcpProvider({ products = [] }: { products?: NavProduct[] }) {
       id: p.id,
       title: p.title,
       priceDzd: p.priceDzd,
-      url: `https://spear-dz.com${p.route}`,
+      url: `${(process.env.NEXT_PUBLIC_APP_URL || "https://speardz.vercel.app").replace(/\/+$/, "")}${p.route}`,
     }));
 
     const tools: WebMcpToolDefinition[] = [

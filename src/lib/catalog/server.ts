@@ -2,7 +2,12 @@ import { cache } from "react";
 
 import { unstable_cache } from "next/cache";
 
-import { type PackBoxItem, STOREFRONT_PACKS, type StorefrontPack } from "@/data/storefront-packs";
+import {
+  getAllStorefrontPacks,
+  getStorefrontPackById,
+  type PackBoxItem,
+  type StorefrontPack,
+} from "@/data/storefront-packs";
 import { adminListCategories } from "@/lib/categories/server";
 import type { CategoryRecord } from "@/lib/categories/types";
 import { getDatabaseClient, isUsingMockDatabaseClient } from "@/lib/db";
@@ -51,12 +56,6 @@ type ProductRow = {
   updated_at: string;
 };
 
-const LEGACY_BY_SLUG: Record<string, StorefrontPack> = {
-  pack1: STOREFRONT_PACKS.PACK1,
-  pack2: STOREFRONT_PACKS.PACK2,
-  pack3: STOREFRONT_PACKS.PACK3,
-};
-
 function db(): any {
   return getDatabaseClient() as any;
 }
@@ -76,7 +75,7 @@ function num(value: unknown, fallback = 0): number {
 function rowImages(row: ProductRow): string[] {
   const meta = row.metadata ?? {};
   if (Array.isArray(meta.images) && meta.images.length > 0) return meta.images.map(String);
-  const legacy = LEGACY_BY_SLUG[row.slug];
+  const legacy = getStorefrontPackById(row.slug);
   if (legacy) return [legacy.heroImage, legacy.allProductsImage];
   return ["/placeholder.svg"];
 }
@@ -89,7 +88,7 @@ function boxItemsFromList(items: string[]): PackBoxItem[] {
 function buildLanding(row: ProductRow, images: string[]): StorefrontPack {
   const meta = row.metadata ?? {};
   const landing: LandingOverrides = meta.landing ?? {};
-  const legacy = LEGACY_BY_SLUG[row.slug];
+  const legacy = getStorefrontPackById(row.slug);
   const price = num(row.base_price);
   const original = row.original_price == null ? null : num(row.original_price);
   const subtitle = pickStr(meta.subtitle, row.short_description, legacy?.subtitleAr);
@@ -112,7 +111,7 @@ function buildLanding(row: ProductRow, images: string[]): StorefrontPack {
     nameAr: row.name,
     nameFr: row.name_fr ?? legacy?.nameFr ?? row.name,
     subtitleAr: subtitle,
-    badgeAr: row.slug === "pack3" ? "" : (landing.badgeAr ?? legacy?.badgeAr ?? "عرض خاص"),
+    badgeAr: legacy?.id === "PACK3" ? "" : (landing.badgeAr ?? legacy?.badgeAr ?? "عرض خاص"),
     badgeColor: legacy?.badgeColor ?? "bg-amber-600",
     priceDzd: price,
     alternatePriceDzd: landing.alternatePriceDzd ?? legacy?.alternatePriceDzd,
@@ -126,7 +125,7 @@ function buildLanding(row: ProductRow, images: string[]): StorefrontPack {
     heroImageAlt: row.name,
     descriptionAr: description,
     highlightsAr: highlights,
-    boxItems: row.slug === "pack3" ? boxItems.map((item) => ({ ...item, tag: "" })) : boxItems,
+    boxItems: legacy?.id === "PACK3" ? boxItems.map((item) => ({ ...item, tag: "" })) : boxItems,
     shippingPolicy: sanitizeShippingPolicy(meta.shippingPolicy ?? landing.shippingPolicy),
     optionGroups: sanitizeOptionGroups(meta.optionGroups ?? landing.optionGroups),
     variants: sanitizeVariantOffers(meta.variants ?? landing.variants),
@@ -149,7 +148,7 @@ function buildLanding(row: ProductRow, images: string[]): StorefrontPack {
   };
 }
 
-function toStoreProduct(row: ProductRow, categoryMap?: Map<string, CategoryRecord>): StoreProduct {
+export function toStoreProduct(row: ProductRow, categoryMap?: Map<string, CategoryRecord>): StoreProduct {
   const meta = row.metadata ?? {};
   const images = rowImages(row);
   const categoryId = (row as ProductRow & { category_id?: string | null }).category_id ?? null;
@@ -201,7 +200,7 @@ function toStoreProduct(row: ProductRow, categoryMap?: Map<string, CategoryRecor
 
 /** Static fallback when the database is unreachable, so the store never renders empty. */
 function legacyFallback(): StoreProduct[] {
-  return Object.values(LEGACY_BY_SLUG).map((pack, i) =>
+  return getAllStorefrontPacks().map((pack, i) =>
     toStoreProduct({
       id: `legacy-${pack.slug}`,
       name: pack.nameAr,

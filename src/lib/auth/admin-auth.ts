@@ -28,7 +28,7 @@ import crypto from "node:crypto";
  */
 
 export const SESSION_DURATION_MS = 24 * 60 * 60 * 1000; // 24 hours
-export const SESSION_COOKIE_NAME = "orva_admin_session";
+export const SESSION_COOKIE_NAME = "spear_admin_session";
 export const REVOCATION_TABLE = "admin_session_revocations";
 const MAX_REVOCATION_CACHE = 5000;
 
@@ -87,6 +87,7 @@ function getAuthSecret(): string {
     process.env.ADMIN_JWT_SECRET ||
     process.env.ADMIN_SESSION_SECRET ||
     process.env.ADMIN_PASSWORD ||
+    process.env.SPEAR_ADMIN_PASSWORD ||
     process.env.ORVA_ADMIN_PASSWORD;
 
   if (secret && secret.trim().length >= 16) {
@@ -125,12 +126,14 @@ export function isValidPassword(inputPassword: string): boolean {
   if (!cleanInput) return false;
 
   const envPass = process.env.ADMIN_PASSWORD?.trim();
+  const envSpearPass = process.env.SPEAR_ADMIN_PASSWORD?.trim();
   const envOrvaPass = process.env.ORVA_ADMIN_PASSWORD?.trim();
 
   if (envPass && timingSafeEqualStrings(cleanInput, envPass)) return true;
+  if (envSpearPass && timingSafeEqualStrings(cleanInput, envSpearPass)) return true;
   if (envOrvaPass && timingSafeEqualStrings(cleanInput, envOrvaPass)) return true;
 
-  if (process.env.NODE_ENV !== "production" && !envPass && !envOrvaPass) {
+  if (process.env.NODE_ENV !== "production" && !envPass && !envSpearPass && !envOrvaPass) {
     return cleanInput === "admin123" || cleanInput === "orva2026";
   }
 

@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 
-export const DEFAULT_EVENT_SOURCE_URL = "https://spear-dz.com/";
+export const DEFAULT_EVENT_SOURCE_URL = `${(process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || "https://speardz.vercel.app").replace(/\/+$/, "")}/`;
 export const DEFAULT_USD_TO_DZD_RATE = 245;
 
 export const STRICT_META_FBCLID_REGEX = /^[A-Za-z0-9_.=-]+$/;

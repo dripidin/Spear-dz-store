@@ -521,7 +521,7 @@ export function EmbeddedCodOrderForm({
             if (resolvedOrderNumber) {
               try {
                 window.sessionStorage?.setItem(
-                  `orva_confirm_summary_${resolvedOrderNumber}`,
+                  `spear_confirm_summary_${resolvedOrderNumber}`,
                   JSON.stringify({
                     customerName: customerName.trim(),
                     customerPhone: customerPhone.trim(),

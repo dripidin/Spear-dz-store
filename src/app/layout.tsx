@@ -20,7 +20,7 @@ import { PreferencesStoreProvider } from "@/stores/preferences/preferences-provi
 import "./globals.css";
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://spear-dz.com"),
+  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://speardz.vercel.app"),
   title: "سبير ديزاد | SPEAR DZ — متجر التكنولوجيا الفاخرة",
   description:
     "أحدث عروض التكنولوجيا والباقات الذكية في الجزائر مع الضمان، حق المعاينة قبل الدفع، والتوصيل عند الاستلام.",

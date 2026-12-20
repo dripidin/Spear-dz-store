@@ -66,7 +66,7 @@ interface GlobalOrdersStorage {
 const globalForOrders = globalThis as unknown as GlobalOrdersStorage;
 
 function getFallbackFilePath(): string {
-  const envOverride = process.env.ORVA_FALLBACK_ORDERS_PATH?.trim();
+  const envOverride = process.env.SPEAR_FALLBACK_ORDERS_PATH?.trim() || process.env.ORVA_FALLBACK_ORDERS_PATH?.trim();
   if (envOverride) {
     return path.resolve(envOverride);
   }

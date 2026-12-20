@@ -42,7 +42,7 @@ export const metadata: Metadata = {
 export default async function StorefrontHomePage() {
   const [products, settings] = await Promise.all([listPublishedProducts(), getCachedPublicSettingsSnapshot()]);
   const bestSeller = products.find((p) => p.stockQuantity > 0) ?? products[0];
-  const heroPack = products.find((p) => p.slug === "pack1") ?? bestSeller;
+  const heroPack = products.find((p) => p.slug === "pack_hightech_5in1" || p.slug === "pack1") ?? bestSeller;
   const jsonLd = buildStorefrontHomeJsonLd(products);
   const themeTemplate = settings.store.themeTemplate ?? "spear_cupertino";
   const spreeTheme = settings.store.spreeTheme;
@@ -159,10 +159,9 @@ export default async function StorefrontHomePage() {
             </h1>
 
             <p className="text-base text-slate-600 leading-relaxed sm:text-lg">
-              أحدث باقات الهواتف والسماعات والباور بانك من{" "}
-              <strong className="text-slate-900">SPEAR DZ</strong> —{" "}
-              <strong className="text-slate-900">سبير ديزاد</strong>، مختارة بجودة عالية وأسعار تنافسية مع التوصيل والدفع
-              عند الاستلام.
+              أحدث باقات الهواتف والسماعات والباور بانك من <strong className="text-slate-900">SPEAR DZ</strong> —{" "}
+              <strong className="text-slate-900">سبير ديزاد</strong>، مختارة بجودة عالية وأسعار تنافسية مع التوصيل
+              والدفع عند الاستلام.
             </p>
 
             <div className="flex flex-wrap items-center justify-center gap-4 pt-2">
