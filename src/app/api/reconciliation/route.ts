@@ -165,7 +165,7 @@ export async function runReconciliationPost(request: NextRequest) {
       }
 
       const rawResult = await runMultiCourierReconciliation({ batches, includeStoreOnly });
-      const autoHealEnabled = String(formData.get("autoHeal") || "true") !== "false";
+      const autoHealEnabled = String(formData.get("autoHeal") || "false") === "true";
       const healSummary = autoHealEnabled
         ? await applyAuthoritativeCourierAutoHeal(rawResult)
         : { summary: rawResult, healedCount: 0, priceHealedCount: 0, statusHealedCount: 0 };
@@ -238,9 +238,9 @@ export async function runReconciliationPost(request: NextRequest) {
       }
       const rawResult = await runMultiCourierReconciliation({ batches, includeStoreOnly });
       const healSummary =
-        body.autoHeal === false
-          ? { summary: rawResult, healedCount: 0, priceHealedCount: 0, statusHealedCount: 0 }
-          : await applyAuthoritativeCourierAutoHeal(rawResult);
+        body.autoHeal === true
+          ? await applyAuthoritativeCourierAutoHeal(rawResult)
+          : { summary: rawResult, healedCount: 0, priceHealedCount: 0, statusHealedCount: 0 };
       return NextResponse.json({
         success: true,
         result: healSummary.summary,
@@ -430,7 +430,7 @@ export async function runReconciliationPost(request: NextRequest) {
     }
 
     const rawResult = await runMultiCourierReconciliation({ batches, includeStoreOnly });
-    const autoHealEnabled = body.autoHeal !== false;
+    const autoHealEnabled = body.autoHeal === true;
     const healSummary = autoHealEnabled
       ? await applyAuthoritativeCourierAutoHeal(rawResult)
       : { summary: rawResult, healedCount: 0, priceHealedCount: 0, statusHealedCount: 0 };

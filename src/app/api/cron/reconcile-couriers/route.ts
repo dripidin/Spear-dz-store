@@ -42,7 +42,7 @@ function authorizeCronHeader(request: NextRequest): boolean {
   return timingSafeEqualStr(cronSecret, provided);
 }
 
-async function handleCronReconciliation() {
+async function handleCronReconciliation(autoHeal = false) {
   const publicCouriers = await listCourierConfigsPublic();
   const activeApiCouriers = publicCouriers.filter((c) => c.isActive && !c.isExternalExcelOnly && c.hasApiToken);
   const targetIds = activeApiCouriers.length > 0 ? activeApiCouriers.map((c) => c.id) : ["redex"];
@@ -168,7 +168,9 @@ async function handleCronReconciliation() {
     batches,
     includeStoreOnly: true,
   });
-  const healed = await applyAuthoritativeCourierAutoHeal(rawRecon);
+  const healed = autoHeal
+    ? await applyAuthoritativeCourierAutoHeal(rawRecon)
+    : { summary: rawRecon, healedCount: 0, priceHealedCount: 0, statusHealedCount: 0 };
 
   const [freshOrders, returnFeeMap] = await Promise.all([
     loadAllStoreOrdersForReconciliation(),
@@ -211,7 +213,8 @@ async function handleCronReconciliation() {
 
 export async function GET(request: NextRequest) {
   if (authorizeCronHeader(request)) {
-    return handleCronReconciliation();
+    const autoHeal = request.nextUrl.searchParams.get("autoHeal") === "true";
+    return handleCronReconciliation(autoHeal);
   }
   if (await verifyAdminSession(request)) {
     return NextResponse.json(
@@ -226,5 +229,7 @@ export async function POST(request: NextRequest) {
   if (!(authorizeCronHeader(request) || (await verifyAdminSession(request)))) {
     return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
   }
-  return handleCronReconciliation();
+  const body = (await request.json().catch(() => ({}))) as { autoHeal?: unknown };
+  const autoHeal = body?.autoHeal === true || request.nextUrl.searchParams.get("autoHeal") === "true";
+  return handleCronReconciliation(autoHeal);
 }

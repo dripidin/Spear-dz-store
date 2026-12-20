@@ -123,11 +123,15 @@ export async function POST(request: NextRequest) {
       .filter(([p]) => p.length === 9),
   );
 
+  const autoHealEnabled =
+    (!Array.isArray(body) && body.autoHeal === true) || request.nextUrl.searchParams.get("autoHeal") === "true";
+
   const processed: Array<{
     tracking?: string;
     orderId?: string;
     matched: boolean;
     status?: string;
+    autoHealApplied?: boolean;
     autoHealedCodDzd?: number;
     adjustmentReasonAr?: string;
   }> = [];
@@ -212,20 +216,23 @@ export async function POST(request: NextRequest) {
       returnFeeDzd,
     });
 
-    await persistAuthoritativeOrderPatch({
-      orderId: matchedOrder.id,
-      courierId,
-      trackingCode: tracking || matchedOrder.redexTrackingCode,
-      patch: diagnosis.autoHealPatch,
-    });
+    if (autoHealEnabled) {
+      await persistAuthoritativeOrderPatch({
+        orderId: matchedOrder.id,
+        courierId,
+        trackingCode: tracking || matchedOrder.redexTrackingCode,
+        patch: diagnosis.autoHealPatch,
+      });
+    }
 
     processed.push({
       tracking: tracking || undefined,
       orderId: matchedOrder.id,
       matched: true,
       status: rich.orderStatus,
-      autoHealedCodDzd: diagnosis.autoHealPatch.totalPayableDzd,
-      adjustmentReasonAr: diagnosis.autoHealPatch.adjustmentReasonAr,
+      autoHealApplied: autoHealEnabled,
+      autoHealedCodDzd: autoHealEnabled ? diagnosis.autoHealPatch.totalPayableDzd : undefined,
+      adjustmentReasonAr: autoHealEnabled ? diagnosis.autoHealPatch.adjustmentReasonAr : undefined,
     });
   }
 
