@@ -1000,7 +1000,7 @@ async function emitStaffLifecycleSignal(
   previousStatus: string | null | undefined,
   nextStatus: string | null | undefined,
   signalOptions?: OrderLifecycleDispatchOptions,
-  extra?: { occurredAt?: string; orderSnapshot?: Record<string, unknown> },
+  extra?: { occurredAt?: string; statusSource?: string; orderSnapshot?: Record<string, unknown> },
 ): Promise<void> {
   const nextUpper = String(nextStatus ?? "")
     .trim()
@@ -1013,6 +1013,7 @@ async function emitStaffLifecycleSignal(
         previousStatus,
         nextStatus: nextUpper,
         occurredAt: extra?.occurredAt,
+        statusSource: extra?.statusSource,
         orderSnapshot: extra?.orderSnapshot,
       },
       signalOptions,
@@ -1067,6 +1068,7 @@ async function syncOrderStatusFromOutcome(
           if (nextStatus) {
             await emitStaffLifecycleSignal(orderId, previousStatus, nextStatus, signalOptions, {
               occurredAt: at,
+              statusSource: "confirmation_staff",
               ...(nextStatus === "CONFIRMED" ? { orderSnapshot: { confirmed_at: at } } : {}),
             });
           }
@@ -1099,6 +1101,7 @@ async function syncOrderStatusFromOutcome(
   if (changed && nextStatus) {
     await emitStaffLifecycleSignal(orderId, fbPrevStatus, nextStatus, signalOptions, {
       occurredAt: at,
+      statusSource: "confirmation_staff",
       ...(nextStatus === "CONFIRMED" ? { orderSnapshot: { confirmed_at: at } } : {}),
     });
   }
@@ -2413,6 +2416,7 @@ export async function updateStaffOrderStatus(
 
   await emitStaffLifecycleSignal(activeOrder.orderNumber || cleanOrder, activeOrder.status, nextStatus, undefined, {
     occurredAt: now,
+    statusSource: "confirmation_staff",
     ...(nextStatus === "CONFIRMED" ? { orderSnapshot: { confirmed_at: now } } : {}),
   });
 
@@ -3018,6 +3022,7 @@ export async function syncStaffOrderTracking(params: {
             item.status,
             bridgePatch.status.toUpperCase(),
             params.signalOptions,
+            { statusSource: "courier_api" },
           );
         }
         try {
@@ -3065,6 +3070,7 @@ export async function syncStaffOrderTracking(params: {
       item.status,
       bridgePatch.status.toUpperCase(),
       params.signalOptions,
+      { statusSource: "courier_api" },
     );
   }
 

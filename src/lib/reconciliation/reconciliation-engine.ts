@@ -1314,9 +1314,11 @@ export async function persistAuthoritativeOrderPatch(params: {
   courierId?: string;
   trackingCode?: string | null;
   previousStatus?: string | null;
+  statusSource?: string;
   patch: AutoHealOrderPatch;
 }): Promise<boolean> {
   const { orderId, courierId, trackingCode, patch } = params;
+  const effectiveStatusSource = params.statusSource || "courier_api";
   if (!orderId) return false;
 
   let previousStatus: string | null = params.previousStatus ?? null;
@@ -1450,6 +1452,7 @@ export async function persistAuthoritativeOrderPatch(params: {
         orderId,
         previousStatus,
         nextStatus: patch.storeStatus,
+        statusSource: effectiveStatusSource,
       });
     } catch (capiErr) {
       console.warn("[Reconciliation] Order lifecycle signal hook warning:", capiErr);

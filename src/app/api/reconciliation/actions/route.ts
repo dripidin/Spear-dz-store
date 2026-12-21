@@ -63,6 +63,7 @@ async function notifyMetaCapiTransition(params: {
   orderId: string;
   previousStatus?: string | null;
   nextStatus: string;
+  statusSource?: string | null;
 }): Promise<void> {
   if (params.previousStatus && params.previousStatus.trim().toUpperCase() === params.nextStatus.trim().toUpperCase()) {
     return;
@@ -79,7 +80,12 @@ export async function runReconciliationActionsPost(
   actor: string,
   options?: { skipAdSignals?: boolean },
 ) {
-  const emitAd = async (params: { orderId: string; previousStatus?: string | null; nextStatus: string }) => {
+  const emitAd = async (params: {
+    orderId: string;
+    previousStatus?: string | null;
+    nextStatus: string;
+    statusSource?: string | null;
+  }) => {
     if (options?.skipAdSignals) return;
     await notifyMetaCapiTransition(params);
   };
@@ -141,7 +147,7 @@ export async function runReconciliationActionsPost(
             return_fee_dzd: item.returnFeeDzd || undefined,
           });
           if (!updRes?.error) {
-            await emitAd({ orderId, previousStatus, nextStatus: nextStatusUpper });
+            await emitAd({ orderId, previousStatus, nextStatus: nextStatusUpper, statusSource: "courier_excel" });
           }
         }
 
@@ -332,7 +338,7 @@ export async function runReconciliationActionsPost(
             status_source: "manual_override",
           });
           if (!updRes?.error) {
-            await emitAd({ orderId, previousStatus, nextStatus: manualStatus });
+            await emitAd({ orderId, previousStatus, nextStatus: manualStatus, statusSource: "reconciliation" });
           }
         }
         successCount += 1;
@@ -378,7 +384,12 @@ export async function runReconciliationActionsPost(
               ],
             );
             if (!updRes?.error) {
-              await emitAd({ orderId: storeOrderId, previousStatus, nextStatus: nextStatusUpper });
+              await emitAd({
+                orderId: storeOrderId,
+                previousStatus,
+                nextStatus: nextStatusUpper,
+                statusSource: "courier_api",
+              });
             }
           }
           await safeUpdateOrderExtra(supabase, String(item.storeOrderId), {
@@ -434,7 +445,7 @@ export async function runReconciliationActionsPost(
             ],
           );
           if (!updRes?.error) {
-            await emitAd({ orderId: storeOrderId, previousStatus, nextStatus: "PUSHED" });
+            await emitAd({ orderId: storeOrderId, previousStatus, nextStatus: "PUSHED", statusSource: "reconciliation" });
           }
         }
         if (parcel.success) successCount += 1;

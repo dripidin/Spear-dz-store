@@ -191,6 +191,7 @@ async function executeSyncAllActiveOrders(requestedCourier?: string) {
                 orderId: orderRow?.order_id || orderRow?.order_number || orderRow?.id || tracking,
                 previousStatus: orderRow?.status,
                 nextStatus: nextStatusUpper,
+                statusSource: "courier_api",
               });
             }
           }
@@ -344,6 +345,8 @@ async function notifyMetaCapiStatusChange(params: {
   orderId: string;
   previousStatus?: string | null;
   nextStatus: string;
+  occurredAt?: string | null;
+  statusSource?: string | null;
   orderSnapshot?: Record<string, unknown>;
 }): Promise<void> {
   try {
@@ -438,10 +441,13 @@ async function updateOrvaOrderStatus(
     },
   );
 
+  const nowIso = new Date().toISOString();
   await notifyMetaCapiStatusChange({
     orderId,
     previousStatus: existing.status,
     nextStatus: normalizedStatus,
+    occurredAt: nowIso,
+    statusSource: "admin",
   });
 
   return { success: true, httpStatus: 200 };
@@ -540,6 +546,7 @@ async function executeOrderCancellation(orderIdOrTracking: string, reason?: stri
         orderId: resolvedOrderId,
         previousStatus,
         nextStatus: "CANCELLED",
+        statusSource: "admin",
       });
     } else if (updateErr) {
       console.warn("[API /api/delivery] Supabase cancellation update error:", updateErr);
@@ -3358,6 +3365,7 @@ export async function POST(request: NextRequest) {
               orderId: existingOrderRow.order_id || existingOrderRow.order_number || String(orderId),
               previousStatus: existingOrderRow.status,
               nextStatus: "PUSHED",
+              statusSource: "courier_api",
               orderSnapshot: existingOrderRow,
             });
           }
@@ -3561,6 +3569,7 @@ export async function POST(request: NextRequest) {
               orderId: existingOrderRow?.order_id || existingOrderRow?.order_number || String(orderId),
               previousStatus: existingOrderRow?.status ?? "PENDING",
               nextStatus: "PUSHED",
+              statusSource: "courier_api",
               orderSnapshot: existingOrderRow ?? undefined,
             });
           }

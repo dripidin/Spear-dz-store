@@ -221,6 +221,7 @@ export async function POST(request: NextRequest) {
         orderId: matchedOrder.id,
         courierId,
         trackingCode: tracking || matchedOrder.redexTrackingCode,
+        statusSource: "webhook",
         patch: diagnosis.autoHealPatch,
       });
     }

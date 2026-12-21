@@ -25,8 +25,8 @@ import { getStoredFallbackOrders } from "@/lib/orders-store";
 import { updateCustomerRiskReputation } from "@/lib/risk/order-risk-engine";
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const PURCHASE_STATUSES = new Set(["CONFIRMED", "PUSHED", "SHIPPED"]);
-const PRE_CONFIRMATION_STATUSES = new Set(["PENDING", "NEW", "UNCONFIRMED", "WAITING", ""]);
+const PURCHASE_STATUSES = new Set(["CONFIRMED"]);
+const PRE_CONFIRMATION_STATUSES = new Set(["PENDING", "NEW", "UNCONFIRMED", "WAITING", "REVIEW", ""]);
 
 function redactTokens(message: string): string {
   return message.replace(/EAA[A-Za-z0-9_-]{8,}/g, "[REDACTED_TOKEN]");
@@ -99,6 +99,7 @@ export interface OrderLifecycleTransitionInput {
   previousStatus?: string | null;
   nextStatus: string;
   occurredAt?: string | Date | number | null;
+  statusSource?: string | null;
   orderSnapshot?: Record<string, unknown>;
 }
 
@@ -165,7 +166,7 @@ export async function notifyOrderLifecycleStatusChange(
     .toUpperCase();
   if (!next || prev === next) return;
 
-  // 1. Standard CONFIRMED / PUSHED / SHIPPED conversion hooks
+  // 1. Standard CONFIRMED conversion hooks
   if (PURCHASE_STATUSES.has(next) && PRE_CONFIRMATION_STATUSES.has(prev)) {
     const { orderNumber, merged } = await resolveOrderRow(input.orderId, input.orderSnapshot);
     const settled = await Promise.allSettled([
@@ -175,6 +176,7 @@ export async function notifyOrderLifecycleStatusChange(
           previousStatus: input.previousStatus,
           nextStatus: input.nextStatus,
           occurredAt: input.occurredAt,
+          statusSource: input.statusSource,
           orderSnapshot: merged,
         },
         options?.meta,
@@ -250,7 +252,7 @@ export async function notifyOrderLifecycleStatusChange(
       ...merged,
       is_spam: false,
       isSpam: false,
-      delivery_verified_at: effectiveDeliveredAtIso,
+      ...(rawDeliveredAt != null ? { delivery_verified_at: effectiveDeliveredAtIso } : {}),
     };
 
     await updateCustomerRiskReputation({
@@ -265,7 +267,8 @@ export async function notifyOrderLifecycleStatusChange(
       onOrderDeliveredMetaCapi(
         {
           orderId: orderNumber || input.orderId,
-          occurredAt: (rawDeliveredAt as string | Date | number | null | undefined) ?? effectiveDeliveredAtIso,
+          occurredAt: (rawDeliveredAt as string | Date | number | null | undefined) ?? null,
+          statusSource: input.statusSource,
           orderSnapshot: verifiedSnapshot,
         },
         options?.meta,

@@ -34,6 +34,8 @@ export const META_CAPI_HTTP_TIMEOUT_MS = 4_000;
 export const META_OUTBOX_LEASE_SECONDS = 60;
 export const META_MAX_ATTEMPTS = 8;
 export const META_MAX_EVENT_AGE_SECONDS = Math.floor(6.8 * 24 * 60 * 60);
+export const META_CAPI_CUTOVER_ISO = "2026-12-20T13:30:00Z";
+export const META_CAPI_CUTOVER_MS = Date.parse(META_CAPI_CUTOVER_ISO);
 
 const ENCRYPTION_VERSION = 1;
 const ENVELOPE_PREFIX = `v${ENCRYPTION_VERSION}`;
@@ -47,8 +49,16 @@ const API_VERSION_REGEX = /^v\d{2,3}\.\d$/;
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const RETRY_BACKOFF_SECONDS = [60, 300, 900, 3600, 21600, 21600, 21600];
 
-const PURCHASE_TARGET_STATUSES = new Set(["CONFIRMED", "PUSHED", "SHIPPED"]);
-const PRE_CONFIRMATION_STATUSES = new Set(["PENDING", "NEW", "UNCONFIRMED", "WAITING", ""]);
+const PURCHASE_TARGET_STATUSES = new Set(["CONFIRMED"]);
+const PRE_CONFIRMATION_STATUSES = new Set(["PENDING", "NEW", "UNCONFIRMED", "WAITING", "REVIEW", ""]);
+const HUMAN_STATUS_SOURCES = new Set(["manual_override", "admin", "staff", "confirmation_staff", "human"]);
+const AUTOMATED_STATUS_SOURCES = new Set([
+  "courier_api",
+  "courier_excel",
+  "courier_webhook",
+  "reconciliation",
+  "webhook",
+]);
 
 export type MetaEncryptionErrorCode =
   | "EMPTY_TOKEN"
@@ -129,6 +139,7 @@ export interface MetaOrderStatusChangedInput {
   previousStatus?: string | null;
   nextStatus: string;
   occurredAt?: string | Date | number | null;
+  statusSource?: string | null;
   orderSnapshot?: Partial<MetaOrderCreatedInput> & Record<string, unknown>;
 }
 
@@ -624,18 +635,64 @@ export async function getServerMetaConfig(): Promise<ServerMetaConfig> {
       .map((v) => Number(v))
       .find((n) => Number.isFinite(n) && n > 0) ?? DEFAULT_META_USD_TO_DZD_RATE;
 
-  const enabled =
-    metaJson.enabled !== undefined ? Boolean(metaJson.enabled) : fallbackSettingsStore.metaPixel.enabled !== false;
+  const parseExplicitBoolean = (val: unknown): boolean | undefined => {
+    if (typeof val === "boolean") return val;
+    if (typeof val === "string") {
+      const low = val.trim().toLowerCase();
+      if (low === "true") return true;
+      if (low === "false") return false;
+    }
+    return undefined;
+  };
+
+  const dbPixelConfigured = Boolean(
+    row &&
+      (sanitizeMetaPixelId(typeof row.meta_pixel_id === "string" ? row.meta_pixel_id : "") ||
+        sanitizeMetaPixelId(typeof metaJson.pixel_id === "string" ? metaJson.pixel_id : "")),
+  );
+  const dbTokenConfigured = Boolean(
+    row &&
+      (hasEncryptedTokenInDb ||
+        Boolean(
+          pickNonEmptyString(
+            typeof row.meta_capi_token === "string" && !isMaskedMetaToken(row.meta_capi_token)
+              ? row.meta_capi_token
+              : "",
+            typeof metaJson.capi_token === "string" && !isMaskedMetaToken(metaJson.capi_token)
+              ? metaJson.capi_token
+              : "",
+          ),
+        )),
+  );
+  const hasConfiguredDbRow = dbPixelConfigured || dbTokenConfigured;
+
+  const explicitEnabled = parseExplicitBoolean(metaJson.enabled);
+  const explicitCapiEnabled = parseExplicitBoolean(metaJson.capi_enabled);
 
   const isUntouchedSeedMetaPlaceholder =
+    !hasConfiguredDbRow &&
     metaJson.enabled === undefined &&
     metaJson.pixel_id === "" &&
     metaJson.capi_token === "" &&
     metaJson.capi_enabled === false;
 
-  let capiEnabled = fallbackSettingsStore.metaPixel.capiEnabled !== false;
-  if (!isUntouchedSeedMetaPlaceholder && metaJson.capi_enabled !== undefined) {
-    capiEnabled = Boolean(metaJson.capi_enabled);
+  const enabled = hasConfiguredDbRow
+    ? explicitEnabled !== undefined
+      ? explicitEnabled
+      : true
+    : explicitEnabled !== undefined
+      ? explicitEnabled
+      : fallbackSettingsStore.metaPixel.enabled !== false;
+
+  let capiEnabled: boolean;
+  if (hasConfiguredDbRow) {
+    capiEnabled = explicitCapiEnabled !== undefined ? explicitCapiEnabled : true;
+  } else if (isUntouchedSeedMetaPlaceholder) {
+    capiEnabled = fallbackSettingsStore.metaPixel.capiEnabled !== false;
+  } else if (explicitCapiEnabled !== undefined) {
+    capiEnabled = explicitCapiEnabled;
+  } else {
+    capiEnabled = fallbackSettingsStore.metaPixel.capiEnabled !== false;
   }
 
   const scope = metaJson.scope === "selected" ? "selected" : fallbackSettingsStore.metaPixel.scope;
@@ -725,7 +782,7 @@ export function resolvePurchaseEventTimeSeconds(
 ): ResolvedEventTiming {
   const safeNow = Math.floor(nowSec);
   if (candidateTimestamp === null || candidateTimestamp === undefined || candidateTimestamp === "") {
-    return { eventTime: safeNow, stale: false, adjusted: false };
+    return { eventTime: 0, stale: true, adjusted: false, reason: "missing_event_time" };
   }
 
   let parsedSec: number | null = null;
@@ -1418,9 +1475,40 @@ function extractOrderMetaTelemetry(order: Record<string, unknown>, fallbackOrder
   return { orderNumber, metadata, eventSourceUrl, userData };
 }
 
+function parseOrderCreatedAtMs(order: Record<string, unknown>): number | null {
+  const raw = order.created_at ?? order.createdAt;
+  if (raw instanceof Date && Number.isFinite(raw.getTime())) return raw.getTime();
+  if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) {
+    return raw < 1_000_000_000_000 ? raw * 1000 : raw;
+  }
+  if (typeof raw === "string" && raw.trim()) {
+    const ms = Date.parse(raw);
+    if (Number.isFinite(ms)) return ms;
+  }
+  return null;
+}
+
+function isOrderCreatedAtOrAfterCutover(order: Record<string, unknown>): boolean {
+  const createdMs = parseOrderCreatedAtMs(order);
+  return createdMs !== null && createdMs >= META_CAPI_CUTOVER_MS;
+}
+
+function resolveEffectiveStatusSource(
+  explicitSource: string | null | undefined,
+  order: Record<string, unknown>,
+): string {
+  return String(explicitSource ?? order.status_source ?? order.statusSource ?? "")
+    .trim()
+    .toLowerCase();
+}
+
 /**
- * Enqueues and best-effort dispatches a Meta `Purchase` (`purchase:<orderNumber>`) ONLY when
- * an order transitions from a pre-confirmation state (`pending` / `new`) into `CONFIRMED` or `PUSHED`.
+ * Enqueues and best-effort dispatches a Meta `Purchase` (`purchase:<orderNumber>`) ONLY when:
+ * 1. Status transitions from a pre-confirmation state (`PENDING`/`NEW`/`UNCONFIRMED`/`WAITING`/`REVIEW`/`""`) to `CONFIRMED`.
+ * 2. The transition came from a human (`admin`, `confirmation_staff`, `staff`, `manual_override`, `human`),
+ *    never from `courier_api`, `courier_excel`, `courier_webhook`, `reconciliation`, or `webhook`.
+ * 3. The order was created on or after `2026-12-20T13:30:00Z`.
+ * 4. An explicit valid occurrence timestamp is present (never defaults to `now()`).
  */
 export async function onOrderStatusChangedMetaCapi(
   input: MetaOrderStatusChangedInput,
@@ -1464,6 +1552,22 @@ export async function onOrderStatusChangedMetaCapi(
   }
 
   const eventId = `purchase:${orderNumber}`;
+  const effectiveSource = resolveEffectiveStatusSource(input.statusSource, order);
+  if (AUTOMATED_STATUS_SOURCES.has(effectiveSource) || !HUMAN_STATUS_SOURCES.has(effectiveSource)) {
+    console.warn(
+      "[Meta CAPI Purchase Skipped]",
+      JSON.stringify({ eventId, orderNumber, reason: "non_human_status_source", statusSource: effectiveSource || "none" }),
+    );
+    return { enqueued: false, skipped: true, reason: "non_human_status_source", eventName: "Purchase", eventId };
+  }
+
+  if (!isOrderCreatedAtOrAfterCutover(order)) {
+    console.warn(
+      "[Meta CAPI Purchase Skipped]",
+      JSON.stringify({ eventId, orderNumber, reason: "pre_cutover_order" }),
+    );
+    return { enqueued: false, skipped: true, reason: "pre_cutover_order", eventName: "Purchase", eventId };
+  }
 
   const subtotalDzd = resolveOrderSubtotalDzd(order);
   const packId = order.packId ?? order.pack_id ?? metadata.packId;
@@ -1478,13 +1582,25 @@ export async function onOrderStatusChangedMetaCapi(
     order_id: orderNumber,
   };
 
-  const occurredAtCandidate =
-    next === "SHIPPED"
-      ? (order.confirmed_at ?? order.confirmedAt ?? input.occurredAt ?? order.shipped_at ?? order.shippedAt ?? null)
-      : (input.occurredAt ?? order.confirmed_at ?? order.confirmedAt ?? null);
+  const occurredAtCandidate = input.occurredAt ?? order.confirmed_at ?? order.confirmedAt ?? null;
   const purchaseTiming = resolvePurchaseEventTimeSeconds(
     occurredAtCandidate as string | Date | number | null | undefined,
   );
+  if (purchaseTiming.eventTime <= 0) {
+    const reason = purchaseTiming.reason ?? "missing_event_time";
+    console.warn(
+      "[Meta CAPI Purchase Skipped]",
+      JSON.stringify({ eventId, orderNumber, reason }),
+    );
+    return {
+      enqueued: false,
+      skipped: true,
+      stale: true,
+      reason,
+      eventName: "Purchase",
+      eventId,
+    };
+  }
   if (purchaseTiming.adjusted) {
     console.info(
       "[Meta CAPI Purchase Timing Clamped]",
@@ -1516,12 +1632,20 @@ export async function onOrderStatusChangedMetaCapi(
 
 /**
  * Enqueues and best-effort dispatches a verified actual delivery signal (`OrderDelivered`,
- * `delivered:<orderNumber>`) to Meta CAPI when an order reaches `DELIVERED`.
- * Also idempotently backfills `Purchase` (`purchase:<orderNumber>`) if the order bypassed
- * `CONFIRMED/PUSHED` (e.g. rescued from Spams and delivered).
+ * `delivered:<orderNumber>`) to Meta CAPI ONLY when:
+ * 1. The transition did not originate from an automated courier/reconciliation/webhook source.
+ * 2. The order was created on or after `2026-12-20T13:30:00Z`.
+ * 3. The order has a stored `client_user_agent`.
+ * 4. An explicit valid occurrence timestamp is present (never defaults to `now()`).
+ * Does NOT backfill `Purchase`.
  */
 export async function onOrderDeliveredMetaCapi(
-  input: { orderId: string; occurredAt?: string | Date | number | null; orderSnapshot?: Record<string, unknown> },
+  input: {
+    orderId: string;
+    occurredAt?: string | Date | number | null;
+    statusSource?: string | null;
+    orderSnapshot?: Record<string, unknown>;
+  },
   options?: MetaDispatchOptions,
 ): Promise<MetaEnqueueResult> {
   if (isServerDemoMode()) {
@@ -1546,6 +1670,38 @@ export async function onOrderDeliveredMetaCapi(
     return { enqueued: false, skipped: true, reason: "missing_order_number" };
   }
 
+  const eventId = `delivered:${orderNumber}`;
+  const effectiveSource = resolveEffectiveStatusSource(input.statusSource, order);
+  if (AUTOMATED_STATUS_SOURCES.has(effectiveSource)) {
+    console.warn(
+      "[Meta CAPI OrderDelivered Skipped]",
+      JSON.stringify({ eventId, orderNumber, reason: "non_human_status_source", statusSource: effectiveSource }),
+    );
+    return { enqueued: false, skipped: true, reason: "non_human_status_source", eventName: "OrderDelivered", eventId };
+  }
+
+  if (!isOrderCreatedAtOrAfterCutover(order)) {
+    console.warn(
+      "[Meta CAPI OrderDelivered Skipped]",
+      JSON.stringify({ eventId, orderNumber, reason: "pre_cutover_order" }),
+    );
+    return { enqueued: false, skipped: true, reason: "pre_cutover_order", eventName: "OrderDelivered", eventId };
+  }
+
+  if (!userData.client_user_agent) {
+    console.warn(
+      "[Meta CAPI OrderDelivered Skipped]",
+      JSON.stringify({ eventId, orderNumber, reason: "missing_client_user_agent" }),
+    );
+    return {
+      enqueued: false,
+      skipped: true,
+      reason: "missing_client_user_agent",
+      eventName: "OrderDelivered",
+      eventId,
+    };
+  }
+
   const subtotalDzd = resolveOrderSubtotalDzd(order);
   const valueUsd = convertDzdToUsd(subtotalDzd, config.usdToDzdRate);
   const packId = order.packId ?? order.pack_id ?? metadata.packId;
@@ -1561,63 +1717,27 @@ export async function onOrderDeliveredMetaCapi(
   const deliveredTiming = resolvePurchaseEventTimeSeconds(
     deliveryOccurredCandidate as string | Date | number | null | undefined,
   );
-  const purchaseBackfillCandidate =
-    order.confirmed_at ??
-    order.confirmedAt ??
-    order.shipped_at ??
-    order.shippedAt ??
-    deliveryOccurredCandidate ??
-    null;
-  const deliveryPurchaseTiming = resolvePurchaseEventTimeSeconds(
-    purchaseBackfillCandidate as string | Date | number | null | undefined,
-  );
-  if (deliveryPurchaseTiming.adjusted) {
-    console.info(
-      "[Meta CAPI Delivery Purchase Timing Clamped]",
-      JSON.stringify({
-        eventId: `purchase:${orderNumber}`,
-        orderNumber,
-        reason: deliveryPurchaseTiming.reason,
-        resolvedEventTime: deliveryPurchaseTiming.eventTime,
-      }),
-    );
-  }
-
-  // Idempotent Purchase backfill in case the order skipped CONFIRMED/PUSHED
-  await enqueueAndMaybeDispatch(
-    {
-      eventName: "Purchase",
-      eventId: `purchase:${orderNumber}`,
-      orderNumber,
-      pixelId: config.pixelId,
-      eventTime: deliveryPurchaseTiming.eventTime,
-      eventSourceUrl,
-      userData,
-      customData: {
-        currency: "USD",
-        value: valueUsd,
-        content_ids: packId ? [String(packId)] : [],
-        ...(productName ? { content_name: String(productName) } : {}),
-        content_type: "product",
-        order_id: orderNumber,
-      },
-      testEventCode: config.testEventCode || undefined,
-    },
-    config,
-    options,
-  ).catch((err) => {
+  if (deliveredTiming.eventTime <= 0) {
+    const reason = deliveredTiming.reason ?? "missing_event_time";
     console.warn(
-      "[Meta CAPI Purchase Backfill Warning]",
-      sanitizeErrorMessage(err instanceof Error ? err.message : err),
+      "[Meta CAPI OrderDelivered Skipped]",
+      JSON.stringify({ eventId, orderNumber, reason }),
     );
-    return null;
-  });
+    return {
+      enqueued: false,
+      skipped: true,
+      stale: true,
+      reason,
+      eventName: "OrderDelivered",
+      eventId,
+    };
+  }
 
   if (deliveredTiming.adjusted) {
     console.info(
       "[Meta CAPI OrderDelivered Timing Clamped]",
       JSON.stringify({
-        eventId: `delivered:${orderNumber}`,
+        eventId,
         orderNumber,
         reason: deliveredTiming.reason,
         resolvedEventTime: deliveredTiming.eventTime,
@@ -1628,7 +1748,7 @@ export async function onOrderDeliveredMetaCapi(
   return enqueueAndMaybeDispatch(
     {
       eventName: "OrderDelivered",
-      eventId: `delivered:${orderNumber}`,
+      eventId,
       orderNumber,
       pixelId: config.pixelId,
       eventTime: deliveredTiming.eventTime,
