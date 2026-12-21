@@ -119,9 +119,11 @@ export interface MetaOrderCreatedInput {
   customerName?: string | null;
   customerPhone?: string | null;
   customerPhone2?: string | null;
+  email?: string | null;
   wilayaCode?: number | null;
   wilayaName?: string | null;
   communeName?: string | null;
+  postalCode?: string | null;
   packId?: string | null;
   productName?: string | null;
   subtotal?: number | null;
@@ -129,6 +131,7 @@ export interface MetaOrderCreatedInput {
   fbclid?: string | null;
   fbp?: string | null;
   fbc?: string | null;
+  visitorId?: string | null;
   clientIp?: string | null;
   clientUserAgent?: string | null;
   eventSourceUrl?: string | null;
@@ -1384,13 +1387,17 @@ export async function onOrderCreatedMetaCapi(
 
   const eventSourceUrl = sanitizeEventSourceUrl(orderInput.eventSourceUrl);
   const userData = buildMetaUserData({
+    email: orderInput.email,
     phone: orderInput.customerPhone,
     phone2: orderInput.customerPhone2,
     fullName: orderInput.customerName,
     city: orderInput.communeName,
     wilaya: orderInput.wilayaName,
+    wilayaCode: orderInput.wilayaCode,
+    postalCode: orderInput.postalCode,
     country: "dz",
     externalId: orderNumber,
+    visitorId: orderInput.visitorId,
     fbp: orderInput.fbp,
     fbc: orderInput.fbc,
     fbclid: orderInput.fbclid,
@@ -1478,14 +1485,21 @@ function extractOrderMetaTelemetry(order: Record<string, unknown>, fallbackOrder
         metadataAttribution.eventSourceUrl,
     ),
   );
+  const rawWilayaCode = order.wilaya_code ?? order.wilayaCode;
+  const parsedWilayaCode = Number(rawWilayaCode);
   const userData = buildMetaUserData({
+    email: asNullableString(order.email ?? order.customer_email ?? metadata.customerEmail),
     phone: asNullableString(order.customerPhone ?? order.customer_phone ?? order.phone),
     phone2: asNullableString(order.customerPhone2 ?? order.customer_phone2),
     fullName: asNullableString(order.customerName ?? order.customer_name ?? order.full_name),
     city: asNullableString(order.communeName ?? order.commune_name ?? order.commune),
     wilaya: asNullableString(order.wilayaName ?? order.wilaya_name ?? order.wilaya),
+    wilayaCode:
+      Number.isInteger(parsedWilayaCode) && parsedWilayaCode >= 1 && parsedWilayaCode <= 69 ? parsedWilayaCode : null,
+    postalCode: asNullableString(order.postal_code ?? order.postalCode),
     country: "dz",
     externalId: orderNumber,
+    visitorId: asNullableString(order.visitorId ?? metaTelemetry.visitorId),
     fbp: asNullableString(order.fbp ?? metaTelemetry.fbp ?? metadataAttribution.fbp),
     fbc: asNullableString(order.fbc ?? metaTelemetry.fbc ?? metadataAttribution.fbc),
     fbclid: asNullableString(order.fbclid ?? metaTelemetry.fbclid ?? metadataAttribution.fbclid),

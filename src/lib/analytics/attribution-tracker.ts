@@ -35,6 +35,48 @@ const FBC_COOKIE_REGEX = /^fb\.[0-2]\.[1-9]\d{12}\.[A-Za-z0-9_.=-]+$/;
 const FBCLID_VALUE_REGEX = /^[A-Za-z0-9_.=-]+$/;
 const MAX_CLICK_ID_LENGTH = 2048;
 const FBC_COOKIE_MAX_AGE_SECONDS = 90 * 24 * 60 * 60; // 90 days per Meta specification
+export const VISITOR_ID_COOKIE_NAME = "_sdz_vid";
+const VISITOR_ID_REGEX = /^[a-zA-Z0-9_-]{12,64}$/;
+
+/** Reads persistent anonymous first-party visitor ID (`_sdz_vid`) from cookie header. */
+export function readVisitorIdFromCookie(cookieString?: string): string | undefined {
+  const source = cookieString ?? (typeof document !== "undefined" ? document.cookie : "");
+  if (!source) return undefined;
+  const match = source.match(/(?:^|;\s*)_sdz_vid=([^;]+)/);
+  if (!match) return undefined;
+  const value = match[1].trim();
+  return VISITOR_ID_REGEX.test(value) ? value : undefined;
+}
+
+/** Ensures a stable anonymous `_sdz_vid` cookie exists (90-day Max-Age, zero PII). */
+export function getOrCreateVisitorId(options?: {
+  cookieString?: string;
+  protocol?: string;
+  writeCookie?: (cookieHeader: string) => void;
+}): string | undefined {
+  const existing = readVisitorIdFromCookie(options?.cookieString);
+  if (existing) return existing;
+
+  let generated = "";
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    generated = crypto.randomUUID().replace(/-/g, "");
+  } else {
+    generated = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 18)}`;
+  }
+  if (!VISITOR_ID_REGEX.test(generated)) return undefined;
+
+  const protocol =
+    options?.protocol ?? (typeof window !== "undefined" ? window.location?.protocol : undefined) ?? "http:";
+  const secureFlag = protocol === "https:" ? "; Secure" : "";
+  const cookieHeader = `${VISITOR_ID_COOKIE_NAME}=${generated}; Path=/; Max-Age=${FBC_COOKIE_MAX_AGE_SECONDS}; SameSite=Lax${secureFlag}`;
+
+  if (options?.writeCookie) {
+    options.writeCookie(cookieHeader);
+  } else if (typeof document !== "undefined") {
+    document.cookie = cookieHeader;
+  }
+  return generated;
+}
 
 /** Validates a raw Meta `fbclid` query parameter value. */
 export function isValidFbclid(raw?: string | null): boolean {
@@ -347,8 +389,7 @@ export function captureAttributionFromUrl(
     if (existing) {
       const existingFbclid = isValidFbclid(existing.fbclid) ? existing.fbclid?.trim() : undefined;
       const validStoredFbc =
-        isValidFbc(existing.fbc) &&
-        (!existingFbclid || extractFbclidFromFbc(existing.fbc) === existingFbclid)
+        isValidFbc(existing.fbc) && (!existingFbclid || extractFbclidFromFbc(existing.fbc) === existingFbclid)
           ? existing.fbc
           : undefined;
       const nextFbp = currentFbp ?? (existing.fbp && FBP_COOKIE_REGEX.test(existing.fbp) ? existing.fbp : undefined);
@@ -489,12 +530,7 @@ export function refreshAttributionFromCookies(cookieStringOverride?: string): Or
     attributionSource: base.attributionSource === "direct" && cookieFbc ? "facebook_ads" : base.attributionSource,
   };
 
-  if (
-    !existing ||
-    updated.fbc !== existing.fbc ||
-    updated.fbclid !== existing.fbclid ||
-    updated.fbp !== existing.fbp
-  ) {
+  if (!existing || updated.fbc !== existing.fbc || updated.fbclid !== existing.fbclid || updated.fbp !== existing.fbp) {
     try {
       window.localStorage.setItem(ATTRIBUTION_STORAGE_KEY, JSON.stringify(updated));
     } catch {
@@ -511,10 +547,13 @@ export function refreshAttributionFromCookies(cookieStringOverride?: string): Or
 export function resolveCheckoutMetaIdentifiers(options?: {
   cookieString?: string;
   storedAttribution?: OrderAttribution | null;
-}): { fbclid?: string; fbc?: string; fbp?: string } {
+}): { fbclid?: string; fbc?: string; fbp?: string; visitorId?: string } {
   const cookieFbc = readFbcFromCookie(options?.cookieString);
   const cookieFbclid = extractFbclidFromFbc(cookieFbc);
   const cookieFbp = readFbpFromCookie(options?.cookieString);
+  const visitorId =
+    readVisitorIdFromCookie(options?.cookieString) ??
+    (typeof document !== "undefined" ? getOrCreateVisitorId({ cookieString: options?.cookieString }) : undefined);
   const attr = options?.storedAttribution ?? getStoredAttribution();
 
   const storedFbclid = isValidFbclid(attr?.fbclid) ? attr?.fbclid?.trim() : undefined;
@@ -539,5 +578,6 @@ export function resolveCheckoutMetaIdentifiers(options?: {
     fbclid,
     fbc,
     fbp: cookieFbp ?? validStoredFbp,
+    visitorId,
   };
 }

@@ -19,15 +19,19 @@ import {
 } from "lucide-react";
 
 import { PostPurchaseUpsellCard } from "@/components/storefront/checkout/post-purchase-upsell-card";
-import { trackMetaPurchase } from "@/lib/analytics/meta-pixel";
+import { applyMetaAdvancedMatching, trackMetaPurchase } from "@/lib/analytics/meta-pixel";
 import { trackTikTokCompletePayment } from "@/lib/analytics/tiktok-pixel";
 import { SPEAR_CONTACT_PHONE, SPEAR_CONTACT_PHONE_DISPLAY, SPEAR_WHATSAPP_URL } from "@/lib/seo/storefront-schema";
 
 interface ConfirmSummary {
   customerName?: string;
   customerPhone?: string;
+  customerEmail?: string;
+  wilayaCode?: number;
   wilayaName?: string;
   communeName?: string;
+  postalCode?: string;
+  visitorId?: string;
   productName?: string;
 }
 
@@ -144,6 +148,7 @@ function ConfirmationContent() {
     if (typeof window === "undefined") return;
 
     let summaryProductName: string | undefined;
+    let parsedSummary: ConfirmSummary | null = null;
     try {
       const raw =
         window.sessionStorage?.getItem(`spear_confirm_summary_${orderNumber}`) ??
@@ -151,6 +156,7 @@ function ConfirmationContent() {
       if (raw) {
         const parsed = JSON.parse(raw) as ConfirmSummary;
         if (parsed && typeof parsed === "object") {
+          parsedSummary = parsed;
           setSessionSummary(parsed);
           summaryProductName = parsed.productName?.trim() || undefined;
         }
@@ -167,13 +173,30 @@ function ConfirmationContent() {
 
     const trackedProductName = summaryProductName || urlProductName || resolvePackLabel(packId)?.ar || packId;
 
-    trackMetaPurchase({
-      orderNumber: rawOrderNumber,
-      contentId: packId,
-      contentName: trackedProductName,
-      subtotalDzd: strictMetaSubtotal,
-      totalDzd: strictMetaTotal,
-    });
+    void (async () => {
+      if (parsedSummary) {
+        await applyMetaAdvancedMatching({
+          email: parsedSummary.customerEmail,
+          phone: parsedSummary.customerPhone,
+          fullName: parsedSummary.customerName,
+          wilayaCode: parsedSummary.wilayaCode,
+          wilaya: parsedSummary.wilayaName,
+          city: parsedSummary.communeName,
+          postalCode: parsedSummary.postalCode,
+          country: "dz",
+          visitorId: parsedSummary.visitorId,
+          orderNumber: rawOrderNumber,
+        }).catch(() => undefined);
+      }
+
+      trackMetaPurchase({
+        orderNumber: rawOrderNumber,
+        contentId: packId,
+        contentName: trackedProductName,
+        subtotalDzd: strictMetaSubtotal,
+        totalDzd: strictMetaTotal,
+      });
+    })();
 
     const ttDedupKey = `orva_tt_complete_${rawOrderNumber}`;
     let shouldFireTikTok = true;

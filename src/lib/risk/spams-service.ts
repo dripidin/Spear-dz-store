@@ -590,6 +590,8 @@ export async function mutateOrderRiskDisposition(params: {
           wilayaCode: Number(dbRow.wilaya_code ?? 0) || null,
           wilayaName: String(dbRow.wilaya_name ?? ""),
           communeName: String(dbRow.commune ?? ""),
+          email: (meta.customerEmail ?? null) as string | null,
+          visitorId: (metaTelemetry.visitorId ?? null) as string | null,
           packId: String(dbRow.pack_id ?? meta.packId ?? ""),
           productName: String(dbRow.product_name ?? ""),
           subtotal: (dbRow.subtotal ?? null) as number | null,

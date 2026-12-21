@@ -251,10 +251,12 @@ async function captureMetaRequestTelemetry(
   validatedFbp?: string,
   validatedFbclid?: string,
   validatedFbc?: string,
+  validatedVisitorId?: string,
 ): Promise<{
   fbp?: string;
   fbc?: string;
   fbclid?: string;
+  visitorId?: string;
   clientIp?: string;
   clientUserAgent?: string;
   eventSourceUrl?: string;
@@ -262,6 +264,10 @@ async function captureMetaRequestTelemetry(
   let fbp = isValidMetaFbp(validatedFbp) ? validatedFbp!.trim().slice(0, 255) : undefined;
   let fbc: string | undefined = isValidMetaFbc(validatedFbc) ? validatedFbc!.trim().slice(0, 2048) : undefined;
   let fbclid = isValidMetaFbclid(validatedFbclid) ? validatedFbclid!.trim().slice(0, 2000) : undefined;
+  let visitorId =
+    validatedVisitorId && /^[a-zA-Z0-9_-]{12,64}$/.test(validatedVisitorId.trim())
+      ? validatedVisitorId.trim()
+      : undefined;
   let clientIp: string | undefined;
   let clientUserAgent: string | undefined;
   let refererUrl: string | undefined;
@@ -270,11 +276,17 @@ async function captureMetaRequestTelemetry(
     const { headers, cookies } = await import("next/headers");
     try {
       const hdrs = await headers();
-      const rawIp =
-        hdrs.get("cf-connecting-ip") || hdrs.get("x-real-ip") || hdrs.get("x-forwarded-for")?.split(",")[0] || "";
-      const cleanIp = rawIp.trim();
-      if (cleanIp && cleanIp.toLowerCase() !== "unknown") {
-        clientIp = cleanIp.slice(0, 128);
+      const rawIpCandidates = [
+        hdrs.get("cf-connecting-ip"),
+        hdrs.get("x-real-ip"),
+        ...(hdrs.get("x-forwarded-for")?.split(",") ?? []),
+      ]
+        .map((v) => v?.trim() ?? "")
+        .filter((v) => v && v.toLowerCase() !== "unknown");
+      // Prefer IPv6 over IPv4 per Meta Conversions API recommendation
+      const preferredIp = rawIpCandidates.find((ip) => ip.includes(":")) ?? rawIpCandidates[0] ?? "";
+      if (preferredIp) {
+        clientIp = preferredIp.slice(0, 128);
       }
       const ua = hdrs.get("user-agent")?.trim();
       if (ua) clientUserAgent = ua.slice(0, 512);
@@ -290,6 +302,10 @@ async function captureMetaRequestTelemetry(
       if (cookieFbp && isValidMetaFbp(cookieFbp)) {
         // Real browser _fbp cookie strictly wins over client storage value
         fbp = cookieFbp.slice(0, 255);
+      }
+      const cookieVid = cookieStore.get("_sdz_vid")?.value?.trim();
+      if (cookieVid && /^[a-zA-Z0-9_-]{12,64}$/.test(cookieVid)) {
+        visitorId = cookieVid;
       }
       const cookieFbc = cookieStore.get("_fbc")?.value?.trim();
       if (cookieFbc && isValidMetaFbc(cookieFbc)) {
@@ -328,6 +344,7 @@ async function captureMetaRequestTelemetry(
     fbp,
     fbc,
     fbclid,
+    visitorId,
     clientIp,
     clientUserAgent,
     eventSourceUrl: stripUrlQueryAndHash(validatedSourceUrl) ?? stripUrlQueryAndHash(refererUrl),
@@ -825,6 +842,7 @@ async function executeCodOrderSubmission(
       validated.fbp,
       validated.fbclid,
       validated.fbc,
+      validated.visitorId,
     );
     const orderCreatedAt = new Date().toISOString();
 
@@ -986,10 +1004,12 @@ async function executeCodOrderSubmission(
               fbc: telemetry.fbc ?? null,
               fbp: telemetry.fbp ?? null,
               fbclid: telemetry.fbclid ?? null,
+              visitorId: telemetry.visitorId ?? null,
               clientIp: telemetry.clientIp ?? null,
               clientUserAgent: telemetry.clientUserAgent ?? null,
               eventSourceUrl: telemetry.eventSourceUrl ?? null,
             },
+            ...(validated.customerEmail?.trim() ? { customerEmail: validated.customerEmail.trim().toLowerCase() } : {}),
             risk: {
               isSpam: riskAssessment.isSpam,
               score: riskAssessment.score,
@@ -1426,10 +1446,12 @@ async function executeCodOrderSubmission(
               fbc: telemetry.fbc ?? null,
               fbp: telemetry.fbp ?? null,
               fbclid: telemetry.fbclid ?? null,
+              visitorId: telemetry.visitorId ?? null,
               clientIp: telemetry.clientIp ?? null,
               clientUserAgent: telemetry.clientUserAgent ?? null,
               eventSourceUrl: telemetry.eventSourceUrl ?? null,
             },
+            ...(validated.customerEmail?.trim() ? { customerEmail: validated.customerEmail.trim().toLowerCase() } : {}),
             risk: riskAssessment,
           },
         });
@@ -1492,6 +1514,7 @@ async function executeCodOrderSubmission(
           customerName: validated.customerName,
           customerPhone: normalizedPhone,
           customerPhone2: normalizedPhone2,
+          email: validated.customerEmail?.trim() || null,
           wilayaCode: validated.wilayaCode,
           wilayaName: validated.wilayaName,
           communeName: validated.communeName,
@@ -1502,6 +1525,7 @@ async function executeCodOrderSubmission(
           fbclid: telemetry.fbclid,
           fbc: telemetry.fbc,
           fbp: telemetry.fbp,
+          visitorId: telemetry.visitorId,
           clientIp: telemetry.clientIp,
           clientUserAgent: telemetry.clientUserAgent,
           eventSourceUrl: telemetry.eventSourceUrl,

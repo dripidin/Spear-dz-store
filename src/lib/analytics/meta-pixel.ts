@@ -6,6 +6,13 @@
 
 import { isDemoModeAllowed } from "@/lib/demo-environment";
 import {
+  normalizeEmailForMeta,
+  normalizePostalCodeForMeta,
+  resolveAlgeriaGeoForMeta,
+  toAsciiDigitsMeta,
+  transliterateArabicToLatin,
+} from "@/lib/integrations/meta/algeria-geo-meta";
+import {
   buildMetaOrderCustomData,
   buildMetaPurchaseEventId,
   DEFAULT_META_USD_TO_DZD_RATE,
@@ -312,6 +319,121 @@ export function trackMetaInitiateCheckout(params: {
  * matching server CAPI `onOrderCreatedMetaCapi` so Meta deduplicates browser + server signals.
  * Never fires for missing or placeholder `"SPEAR-CONFIRM"` order numbers.
  */
+export interface MetaAdvancedMatchingInput {
+  email?: string | null;
+  phone?: string | null;
+  fullName?: string | null;
+  city?: string | null;
+  wilaya?: string | null;
+  wilayaCode?: number | null;
+  postalCode?: string | null;
+  country?: string | null;
+  visitorId?: string | null;
+  orderNumber?: string | null;
+}
+
+function normalizePhoneBrowserE164(raw?: string | null): string {
+  if (!raw) return "";
+  const digits = toAsciiDigitsMeta(String(raw)).replace(/\D/g, "");
+  if (!digits) return "";
+  let m = digits.match(/^002130([1-9]\d{8})$/);
+  if (m) return `213${m[1]}`;
+  m = digits.match(/^00213([1-9]\d{8})$/);
+  if (m) return `213${m[1]}`;
+  m = digits.match(/^2130([1-9]\d{8})$/);
+  if (m) return `213${m[1]}`;
+  m = digits.match(/^213([1-9]\d{8})$/);
+  if (m) return `213${m[1]}`;
+  m = digits.match(/^0([567]\d{8})$/);
+  if (m) return `213${m[1]}`;
+  m = digits.match(/^0([1-4]\d{8})$/);
+  if (m) return `213${m[1]}`;
+  m = digits.match(/^([567]\d{8})$/);
+  if (m) return `213${m[1]}`;
+  const stripped = digits.replace(/^00+/, "");
+  return stripped.length >= 6 ? stripped : "";
+}
+
+async function sha256BrowserHex(value: string): Promise<string | null> {
+  if (!value || typeof globalThis.crypto === "undefined" || !globalThis.crypto.subtle) {
+    return null;
+  }
+  const encoded = new TextEncoder().encode(value);
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", encoded);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+/**
+ * Builds normalized, SHA-256-hashed Advanced Matching parameters for `fbq('init', pixelId, matched)`
+ * matching Server CAPI formatting (`em`, `ph`, `fn`, `ln`, `ct`, `st`, `zp`, `country`, `external_id`).
+ */
+export async function buildBrowserAdvancedMatchingPayload(
+  input: MetaAdvancedMatchingInput,
+): Promise<Record<string, string>> {
+  const matched: Record<string, string> = {};
+  const setHashed = async (key: string, normalized: string | undefined) => {
+    const clean = (normalized ?? "").trim().toLowerCase();
+    if (!clean) return;
+    const h = await sha256BrowserHex(clean);
+    if (h) matched[key] = h;
+  };
+
+  await setHashed("em", normalizeEmailForMeta(input.email));
+  await setHashed("ph", normalizePhoneBrowserE164(input.phone));
+
+  const nameTokens = String(input.fullName ?? "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .split(" ")
+    .filter(Boolean);
+  if (nameTokens[0]) {
+    await setHashed("fn", transliterateArabicToLatin(nameTokens[0]) || nameTokens[0].toLowerCase());
+  }
+  if (nameTokens.length > 1) {
+    const lnJoined = nameTokens.slice(1).join(" ");
+    await setHashed("ln", transliterateArabicToLatin(lnJoined) || lnJoined.toLowerCase());
+  }
+
+  const geo = resolveAlgeriaGeoForMeta({
+    wilayaCode: input.wilayaCode,
+    wilayaName: input.wilaya,
+    communeName: input.city,
+    postalCode: input.postalCode,
+  });
+  await setHashed("ct", geo.cityFr ?? transliterateArabicToLatin(input.city));
+  await setHashed("st", geo.stateFr ?? transliterateArabicToLatin(input.wilaya));
+  await setHashed("zp", normalizePostalCodeForMeta(geo.postalCode ?? input.postalCode));
+  await setHashed(
+    "country",
+    (input.country ?? "dz").trim().toLowerCase() === "dz" ? "dz" : input.country?.trim().toLowerCase(),
+  );
+
+  const extSource = (input.visitorId ?? input.orderNumber ?? "").trim();
+  if (extSource) {
+    await setHashed("external_id", extSource);
+  }
+  return matched;
+}
+
+/** Applies SHA-256 Advanced Matching parameters to the active Meta Pixel instance. */
+export async function applyMetaAdvancedMatching(input: MetaAdvancedMatchingInput): Promise<void> {
+  if (!canEmitMetaPathAndSession()) return;
+  const matched = await buildBrowserAdvancedMatchingPayload(input).catch(() => ({}));
+  if (Object.keys(matched).length === 0) return;
+
+  runWhenMetaReady(() => {
+    const activePixelId = resolveActiveMetaPixelId();
+    if (!activePixelId) return;
+    try {
+      window.fbq?.("init", activePixelId, matched);
+    } catch {
+      // Non-blocking analytics
+    }
+  });
+}
+
 export function trackMetaPurchase(params: {
   orderNumber: string;
   contentId: string;

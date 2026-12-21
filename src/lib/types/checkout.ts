@@ -14,6 +14,7 @@ export interface CodOrderSubmission {
   customerName: string;
   customerPhone: string;
   customerPhone2?: string;
+  customerEmail?: string;
   wilayaCode: number; // 1 to 69
   wilayaName: string;
   communeName: string;
@@ -38,6 +39,7 @@ export interface CodOrderSubmission {
   utmCampaign?: string;
   attributionSource?: string;
   fbp?: string;
+  visitorId?: string;
   ttclid?: string;
   ttp?: string;
   behavioralSignals?: BehavioralSignals;
@@ -246,6 +248,22 @@ export const codOrderSubmissionSchema = z
       .max(255)
       .refine((val) => !val || /^fb\.\d+\.\d+\.[A-Za-z0-9_.-]+$/.test(val), {
         message: "Format fbp invalide",
+      })
+      .optional(),
+    customerEmail: z
+      .string()
+      .trim()
+      .max(254)
+      .refine((val) => !val || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(val), {
+        message: "البريد الإلكتروني غير صالح",
+      })
+      .optional(),
+    visitorId: z
+      .string()
+      .trim()
+      .max(64)
+      .refine((val) => !val || /^[a-zA-Z0-9_-]{12,64}$/.test(val), {
+        message: "Identifiant visiteur invalide",
       })
       .optional(),
     ttclid: z.string().trim().max(2048).optional(),

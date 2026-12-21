@@ -185,6 +185,7 @@ export function EmbeddedCodOrderForm({
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [customerPhone2, setCustomerPhone2] = useState("");
+  const [customerEmail, setCustomerEmail] = useState("");
   const [wilayaCode, setWilayaCode] = useState<number>(16); // Default to Wilaya 16 (Alger)
   const [communeName, setCommuneName] = useState<string>("الجزائر الوسطى");
   const [deliveryType, setDeliveryType] = useState<"DOMICILE" | "STOP_DESK">(
@@ -468,7 +469,11 @@ export function EmbeddedCodOrderForm({
     }
 
     const attribution = captureAttributionFromUrl() ?? getStoredAttribution();
-    const { fbclid, fbc, fbp } = resolveCheckoutMetaIdentifiers({ storedAttribution: attribution });
+    const { fbclid, fbc, fbp, visitorId } = resolveCheckoutMetaIdentifiers({ storedAttribution: attribution });
+    const matchedCommuneMeta = availableCommunes.find(
+      (c) => (c.commune_name_ar || c.commune_name_fr) === communeName.trim(),
+    );
+    const trimmedEmail = customerEmail.trim() || undefined;
     const ttclid = attribution?.ttclid;
     const ttp = attribution?.ttp ?? readTtpFromCookie();
     const behavioralSignals = getBehaviorTracker().snapshot({ ttclid, ttp });
@@ -482,6 +487,7 @@ export function EmbeddedCodOrderForm({
       customerName: customerName.trim(),
       customerPhone: customerPhone.trim(),
       customerPhone2: customerPhone2.trim() || undefined,
+      customerEmail: trimmedEmail,
       wilayaCode,
       wilayaName: currentWilaya.nameAr,
       communeName: communeName.trim(),
@@ -504,6 +510,7 @@ export function EmbeddedCodOrderForm({
       fbclid,
       fbc,
       fbp,
+      visitorId,
       ttclid,
       ttp,
       behavioralSignals,
@@ -533,8 +540,12 @@ export function EmbeddedCodOrderForm({
                   JSON.stringify({
                     customerName: customerName.trim(),
                     customerPhone: customerPhone.trim(),
+                    customerEmail: trimmedEmail,
+                    wilayaCode,
                     wilayaName: currentWilaya.nameAr,
                     communeName: communeName.trim(),
+                    postalCode: matchedCommuneMeta?.postal_code,
+                    visitorId,
                     productName: effectiveProductName,
                   }),
                 );
@@ -718,7 +729,7 @@ export function EmbeddedCodOrderForm({
               type="text"
               required
               autoComplete="name"
-              placeholder="اكتب اسمك ولقبك هنا"
+              placeholder="الاسم واللقب الكامل (مثال: محمد بن علي)"
               value={customerName}
               aria-invalid={Boolean(fieldErrors.customerName)}
               aria-describedby={fieldErrors.customerName ? `${formId}-name-error` : undefined}
@@ -803,6 +814,37 @@ export function EmbeddedCodOrderForm({
                 </p>
               )}
             </div>
+          </div>
+
+          {/* 2B. Optional Email (improves order receipt & Meta EMQ) */}
+          <div className="flex flex-col gap-1.5">
+            <label
+              htmlFor={`${formId}-email`}
+              className="text-xs sm:text-sm font-bold flex items-center gap-1.5 text-slate-700"
+            >
+              <span>البريد الإلكتروني (اختياري — لإيصال الطلب)</span>
+            </label>
+            <input
+              id={`${formId}-email`}
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              dir="ltr"
+              placeholder="name@example.com"
+              value={customerEmail}
+              aria-invalid={Boolean(fieldErrors.customerEmail)}
+              aria-describedby={fieldErrors.customerEmail ? `${formId}-email-error` : undefined}
+              onChange={(e) => {
+                setCustomerEmail(e.target.value);
+                setFieldErrors((prev) => ({ ...prev, customerEmail: "" }));
+              }}
+              className={`${inputClassName} text-right font-mono`}
+            />
+            {fieldErrors.customerEmail && (
+              <p id={`${formId}-email-error`} role="alert" className={`text-xs font-medium ${contrast.fieldError}`}>
+                {fieldErrors.customerEmail}
+              </p>
+            )}
           </div>
 
           {/* 3. Cascading Geographic Selectors: 69 Wilayas & Communes */}

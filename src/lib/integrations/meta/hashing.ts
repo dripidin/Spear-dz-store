@@ -1,3 +1,11 @@
+import {
+  containsArabicScript,
+  normalizeEmailForMeta,
+  normalizePostalCodeForMeta,
+  resolveAlgeriaGeoForMeta,
+  toAsciiDigitsMeta,
+  transliterateArabicToLatin,
+} from "./algeria-geo-meta";
 import crypto from "node:crypto";
 
 export const DEFAULT_EVENT_SOURCE_URL = `${(process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || "https://speardz.vercel.app").replace(/\/+$/, "")}/`;
@@ -51,6 +59,7 @@ const PII_QUERY_PARAM_KEYS = new Set([
 ]);
 
 export interface MetaUserDataInput {
+  email?: string | null;
   phone?: string | null;
   phone2?: string | null;
   fullName?: string | null;
@@ -58,8 +67,11 @@ export interface MetaUserDataInput {
   lastName?: string | null;
   city?: string | null;
   wilaya?: string | null;
+  wilayaCode?: number | null;
+  postalCode?: string | null;
   country?: string | null;
   externalId?: string | null;
+  visitorId?: string | null;
   fbp?: string | null;
   fbc?: string | null;
   fbclid?: string | null;
@@ -69,11 +81,13 @@ export interface MetaUserDataInput {
 }
 
 export interface MetaUserData {
+  em?: string[];
   ph?: string[];
   fn?: string[];
   ln?: string[];
   ct?: string[];
   st?: string[];
+  zp?: string[];
   country?: string[];
   external_id?: string[];
   fbp?: string;
@@ -83,9 +97,7 @@ export interface MetaUserData {
 }
 
 function toAsciiDigits(value: string): string {
-  return value
-    .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
-    .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)));
+  return toAsciiDigitsMeta(value);
 }
 
 /** Returns lowercase 64-char SHA-256 hex digest of a normalized UTF-8 string. */
@@ -278,20 +290,46 @@ export function buildMetaFbc(
 }
 
 function normalizeClientIp(raw?: string | null): string | undefined {
-  const first = String(raw ?? "")
-    .split(",")[0]
-    ?.trim();
-  if (!first || first.toLowerCase() === "unknown") return undefined;
-  return first.slice(0, 128);
+  const candidates = String(raw ?? "")
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part) => part && part.toLowerCase() !== "unknown");
+  if (candidates.length === 0) return undefined;
+  // Meta recommends preferring IPv6 over IPv4 when both are present
+  const ipv6 = candidates.find((ip) => ip.includes(":"));
+  return (ipv6 ?? candidates[0]).slice(0, 128);
+}
+
+function buildHashedVariants(rawValues: Array<string | null | undefined>, includeLatin = false): string[] {
+  const hashes = new Set<string>();
+  for (const raw of rawValues) {
+    const clean = String(raw ?? "")
+      .trim()
+      .toLowerCase()
+      .replace(/[\s\p{P}\p{S}]+/gu, "");
+    if (!clean) continue;
+    hashes.add(sha256Hex(clean));
+    if (includeLatin && containsArabicScript(raw)) {
+      const latin = transliterateArabicToLatin(raw);
+      if (latin) hashes.add(sha256Hex(latin));
+    }
+  }
+  return Array.from(hashes);
 }
 
 /**
  * Builds a Meta CAPI-compliant `user_data` payload with SHA-256 hashed PII arrays
- * and unhashed browser/click parameters (`fbp`, `fbc`, `client_ip_address`, `client_user_agent`).
- * Never stores plaintext phone, name, city, wilaya, or external_id.
+ * (`em`, `ph`, `fn`, `ln`, `ct`, `st`, `zp`, `country`, `external_id`) and unhashed
+ * browser/click parameters (`fbp`, `fbc`, `client_ip_address`, `client_user_agent`).
+ * Never stores plaintext PII.
  */
 export function buildMetaUserData(input: MetaUserDataInput): MetaUserData {
   const userData: MetaUserData = {};
+
+  const emailNorm = normalizeEmailForMeta(input.email);
+  if (emailNorm) {
+    userData.em = [sha256Hex(emailNorm)];
+  }
 
   const phoneHashes = new Set<string>();
   for (const candidate of [input.phone, input.phone2]) {
@@ -305,19 +343,39 @@ export function buildMetaUserData(input: MetaUserDataInput): MetaUserData {
   const split = splitNameForMeta(input.fullName);
   const fnRaw = input.firstName?.trim().toLowerCase() || split.fn;
   const lnRaw = input.lastName?.trim().toLowerCase() || split.ln;
-  if (fnRaw) userData.fn = [sha256Hex(fnRaw)];
-  if (lnRaw) userData.ln = [sha256Hex(lnRaw)];
+  const fnHashes = buildHashedVariants([fnRaw], true);
+  const lnHashes = buildHashedVariants([lnRaw], true);
+  if (fnHashes.length > 0) userData.fn = fnHashes;
+  if (lnHashes.length > 0) userData.ln = lnHashes;
+
+  const geo = resolveAlgeriaGeoForMeta({
+    wilayaCode: input.wilayaCode,
+    wilayaName: input.wilaya,
+    communeName: input.city,
+    postalCode: input.postalCode,
+  });
 
   const cityNorm = normalizeCityForMeta(input.city);
-  if (cityNorm) userData.ct = [sha256Hex(cityNorm)];
+  const ctHashes = buildHashedVariants([geo.cityFr, cityNorm], true);
+  if (ctHashes.length > 0) userData.ct = ctHashes;
 
   const wilayaNorm = normalizeWilayaForMeta(input.wilaya);
-  if (wilayaNorm) userData.st = [sha256Hex(wilayaNorm)];
+  const stHashes = buildHashedVariants([geo.stateFr, wilayaNorm], true);
+  if (stHashes.length > 0) userData.st = stHashes;
+
+  const zpNorm = normalizePostalCodeForMeta(geo.postalCode ?? input.postalCode);
+  if (zpNorm) userData.zp = [sha256Hex(zpNorm)];
 
   userData.country = [sha256Hex(normalizeCountryForMeta(input.country))];
 
+  const extHashes = new Set<string>();
+  const cleanVisitorId = String(input.visitorId ?? "").trim();
+  if (cleanVisitorId) extHashes.add(sha256Hex(cleanVisitorId));
   const extIdNorm = normalizeExternalIdForMeta(input.externalId);
-  if (extIdNorm) userData.external_id = [sha256Hex(extIdNorm)];
+  if (extIdNorm) extHashes.add(sha256Hex(extIdNorm));
+  if (extHashes.size > 0) {
+    userData.external_id = Array.from(extHashes);
+  }
 
   const cleanFbp = String(input.fbp ?? "").trim();
   if (isValidMetaFbp(cleanFbp)) {
