@@ -901,7 +901,7 @@ export function MultiCourierManagerCard() {
               <Input
                 value={formState.storeIdentifiersText}
                 onChange={(e) => setFormState((s) => ({ ...s, storeIdentifiersText: e.target.value }))}
-                placeholder="ORVA, ORV-, PACK1-, REROUTE-"
+                placeholder="SPEAR, SPDZ-, PACK1-, REROUTE-"
                 className="h-8 font-mono text-xs"
                 dir="ltr"
               />

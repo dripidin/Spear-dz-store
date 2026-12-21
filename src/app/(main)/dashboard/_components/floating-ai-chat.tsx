@@ -311,14 +311,14 @@ export function FloatingAIChat() {
           "group relative flex h-11 sm:h-12 touch-none select-none items-center gap-2 rounded-full border border-emerald-400/30 bg-gradient-to-r from-emerald-600 to-teal-600 px-3.5 sm:px-4 text-white shadow-xl transition-transform hover:from-emerald-500 hover:to-teal-500",
           isDragging ? "cursor-grabbing scale-105 shadow-2xl" : "cursor-grab hover:scale-[1.03]",
         )}
-        aria-label="فتح أو تحريك مساعد Orva Agent AI"
+        aria-label="فتح أو تحريك مساعد SPEAR DZ AI"
         title="انقر لفتح المحادثة أو اسحب للتحريك بحرية على الشاشة"
       >
         <GripVertical className="size-3.5 shrink-0 opacity-70" />
         {isOpen ? (
           <>
             <X className="size-4 shrink-0" />
-            <span className="font-bold text-xs whitespace-nowrap">إغلاق Orva Agent AI</span>
+            <span className="font-bold text-xs whitespace-nowrap">إغلاق SPEAR DZ AI</span>
           </>
         ) : (
           <>
@@ -326,7 +326,7 @@ export function FloatingAIChat() {
               <Bot className="size-5" />
               <Sparkles className="absolute -top-1 -end-1 size-3 text-amber-300" />
             </div>
-            <span className="hidden font-bold text-xs whitespace-nowrap sm:inline">Orva Agent AI</span>
+            <span className="hidden font-bold text-xs whitespace-nowrap sm:inline">SPEAR DZ AI</span>
             <span className="font-bold text-[11px] whitespace-nowrap sm:hidden">AI</span>
           </>
         )}

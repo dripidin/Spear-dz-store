@@ -65,9 +65,9 @@ export function AppsExtensionsHub({
 
   const copyFeedUrl = async () => {
     const origin =
-    typeof window !== "undefined"
-      ? window.location.origin
-      : process.env.NEXT_PUBLIC_APP_URL || "https://speardz.vercel.app";
+      typeof window !== "undefined"
+        ? window.location.origin
+        : process.env.NEXT_PUBLIC_APP_URL || "https://speardz.vercel.app";
     try {
       await navigator.clipboard.writeText(`${origin}${feedRelativePath}`);
       setCopiedFeed(true);
@@ -253,7 +253,7 @@ export function AppsExtensionsHub({
                   dir="ltr"
                   value={state.outgoingWebhookUrl}
                   onChange={(e) => setState((p) => ({ ...p, outgoingWebhookUrl: e.target.value }))}
-                  placeholder="https://hooks.example.com/orva-orders"
+                  placeholder="https://hooks.example.com/spear-dz-orders"
                   className="h-8 font-mono text-xs"
                 />
               </div>
@@ -272,7 +272,7 @@ export function AppsExtensionsHub({
                     value={state.outgoingWebhookSecret ?? ""}
                     onChange={(e) => setState((p) => ({ ...p, outgoingWebhookSecret: e.target.value }))}
                     placeholder={
-                      state.hasOutgoingWebhookSecret ? "اتركه فارغاً للإبقاء على المفتاح" : "اختياري (X-Orva-Signature)"
+                      state.hasOutgoingWebhookSecret ? "اتركه فارغاً للإبقاء على المفتاح" : "اختياري (X-Spear-Signature)"
                     }
                     className="h-8 flex-1 font-mono text-xs"
                   />
@@ -397,7 +397,7 @@ export function AppsExtensionsHub({
               rows={4}
               value={state.customCss}
               onChange={(e) => setState((p) => ({ ...p, customCss: e.target.value }))}
-              placeholder={"/* مثال */\n.orva-custom-badge { border-radius: 9999px; }"}
+              placeholder={"/* مثال */\n.spear-custom-badge { border-radius: 9999px; }"}
               className="font-mono text-xs"
             />
           </div>

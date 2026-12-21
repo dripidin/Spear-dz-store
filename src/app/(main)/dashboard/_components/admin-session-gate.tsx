@@ -253,7 +253,7 @@ export function AdminSessionGate({ children }: { children: ReactNode }) {
             <div className="mb-2 grid size-10 place-items-center rounded-lg bg-primary/10 text-primary">
               <LockKeyhole aria-hidden="true" />
             </div>
-            <CardTitle>تسجيل الدخول إلى لوحة ORVA</CardTitle>
+            <CardTitle>تسجيل الدخول إلى لوحة SPEAR DZ</CardTitle>
             <CardDescription>الدخول مطلوب لعرض بيانات الطلبات وتنفيذ إجراءات الإدارة.</CardDescription>
           </CardHeader>
           <CardContent>

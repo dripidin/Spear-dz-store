@@ -1466,18 +1466,16 @@ export function TikTokLeadsIntegrationCard({
       </Card>
 
       {/* =====================================================================
-          SECTION C — INSTANT FORMS & REAL ORVA CATALOG PRODUCT MAPPING
+          SECTION C — INSTANT FORMS & REAL SPEAR DZ CATALOG PRODUCT MAPPING
          ===================================================================== */}
       <Card>
         <CardHeader className="pb-3">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1">
-              <CardTitle className="font-bold text-base">
-                النماذج الفورية وربط منتجات كتالوج ORVA (Instant Forms)
-              </CardTitle>
+              <CardTitle className="font-bold text-base">النماذج الفورية وربط منتجات متجر SPEAR DZ</CardTitle>
               <CardDescription className="text-xs">
-                اربط كل نموذج فوري بمنتج حقيقي من كتالوج ORVA. يتم اعتماد اسم المنتج والسعر بالدينار الجزائري من الخادم
-                حصراً.
+                اربط كل نموذج فوري بمنتج حقيقي من كتالوج SPEAR DZ. يتم اعتماد اسم المنتج والسعر بالدينار الجزائري من
+                الخادم حصراً.
               </CardDescription>
             </div>
             <Button
@@ -1643,7 +1641,7 @@ export function TikTokLeadsIntegrationCard({
                           className="h-8 gap-1.5 text-xs"
                         >
                           <Package className="size-3.5" />
-                          <span>{form.mapping ? "تعديل الربط" : "ربط بمنتج ORVA"}</span>
+                          <span>{form.mapping ? "تعديل الربط" : "ربط بمنتج SPEAR DZ"}</span>
                         </Button>
 
                         <Button
@@ -1676,7 +1674,7 @@ export function TikTokLeadsIntegrationCard({
                     ) : form.mapping ? (
                       <div className="grid grid-cols-1 gap-2 rounded-lg border bg-muted/35 p-2.5 text-xs sm:grid-cols-2 lg:grid-cols-4">
                         <div>
-                          <div className="text-[10px] text-muted-foreground">منتج ORVA المعتمد (من الكتالوج)</div>
+                          <div className="text-[10px] text-muted-foreground">منتج SPEAR DZ المعتمد (من الكتالوج)</div>
                           <div className="font-bold text-foreground">{form.mapping.productName}</div>
                         </div>
                         <div>
@@ -1711,7 +1709,7 @@ export function TikTokLeadsIntegrationCard({
                         <AlertTriangle className="size-3.5 shrink-0" />
                         <span>
                           {syncGuard.reasonAr ||
-                            "هذا النموذج غير مربوط بمنتج من كتالوج ORVA. العملاء الواردون سيُحفظون بحالة unmapped_form دون إنشاء طلب حتى يتم الربط."}
+                            "هذا النموذج غير مربوط بمنتج من كتالوج SPEAR DZ. العملاء الواردون سيُحفظون بحالة unmapped_form دون إنشاء طلب حتى يتم الربط."}
                         </span>
                       </div>
                     )}
@@ -2274,7 +2272,7 @@ export function TikTokLeadsIntegrationCard({
           <DialogHeader>
             <DialogTitle className="text-right">تأكيد فصل حساب TikTok Business</DialogTitle>
             <DialogDescription className="text-right text-xs leading-relaxed">
-              سيتم إلغاء التفويض لدى TikTok وحذف رموز الوصول المشفرة من خادم ORVA فوراً. ستبقى جميع الطلبيات السابقة
+              سيتم إلغاء التفويض لدى TikTok وحذف رموز الوصول المشفرة من خادم SPEAR DZ فوراً. ستبقى جميع الطلبيات السابقة
               وسجلات العملاء محفوظة بالكامل دون حذف.
             </DialogDescription>
           </DialogHeader>
@@ -2305,7 +2303,7 @@ export function TikTokLeadsIntegrationCard({
       </Dialog>
 
       {/* =====================================================================
-          PRODUCT MAPPING DIALOG (AUTHORITATIVE SERVER ORVA CATALOG ONLY)
+          PRODUCT MAPPING DIALOG (AUTHORITATIVE SERVER SPEAR DZ CATALOG ONLY)
          ===================================================================== */}
       <Dialog
         open={Boolean(mappingForm)}
@@ -2315,7 +2313,7 @@ export function TikTokLeadsIntegrationCard({
       >
         <DialogContent size="lg" className="max-h-[90dvh] overflow-y-auto" dir="rtl">
           <DialogHeader>
-            <DialogTitle className="text-right">ربط النموذج الفوري بمنتج من كتالوج ORVA</DialogTitle>
+            <DialogTitle className="text-right">ربط النموذج الفوري بمنتج من كتالوج SPEAR DZ</DialogTitle>
             <DialogDescription className="text-right text-xs">
               {mappingForm ? (
                 <>
@@ -2336,16 +2334,16 @@ export function TikTokLeadsIntegrationCard({
               />
             )}
 
-            {/* Real ORVA Catalog Product Selector */}
+            {/* Real SPEAR DZ Catalog Product Selector */}
             <div className="space-y-1.5">
               <Label htmlFor="tiktok-map-product" className="font-bold text-xs">
-                المنتج المعتمد من كتالوج ORVA
+                المنتج المعتمد من كتالوج SPEAR DZ
               </Label>
               {catalogProducts.length === 0 ? (
                 <Alert variant="destructive" className="py-2.5 text-xs">
                   <AlertCircle className="size-4" />
                   <AlertDescription className="text-xs">
-                    لا توجد منتجات نشطة متاحة للربط في كتالوج ORVA حالياً. أضف منتجاً نشطاً في قسم المنتجات أولاً.
+                    لا توجد منتجات نشطة متاحة للربط في كتالوج SPEAR DZ حالياً. أضف منتجاً نشطاً في قسم المنتجات أولاً.
                   </AlertDescription>
                 </Alert>
               ) : (
@@ -2355,7 +2353,7 @@ export function TikTokLeadsIntegrationCard({
                   onChange={(e) => setSelectedProductId(e.target.value)}
                   className="w-full text-xs"
                 >
-                  <NativeSelectOption value="">— اختر منتجاً من كتالوج ORVA —</NativeSelectOption>
+                  <NativeSelectOption value="">— اختر منتجاً من كتالوج SPEAR DZ —</NativeSelectOption>
                   {catalogProducts.map((product) => (
                     <NativeSelectOption key={product.id} value={product.id}>
                       {product.title} — {formatDzd(product.sellingPrice)} (المخزون: {product.stockQuantity})
@@ -2382,7 +2380,7 @@ export function TikTokLeadsIntegrationCard({
                   <span>الحالة: {selectedCatalogProduct.status}</span>
                 </div>
                 <p className="text-[10px] text-emerald-800 dark:text-emerald-300">
-                  يتم قراءة اسم المنتج وسعر البيع المعتمد مباشرة من قاعدة بيانات ORVA على الخادم عند حفظ الربط وعند
+                  يتم قراءة اسم المنتج وسعر البيع المعتمد مباشرة من قاعدة بيانات SPEAR DZ على الخادم عند حفظ الربط وعند
                   إنشاء كل طلب — لا يرسل المتصفح أي سعر.
                 </p>
               </div>

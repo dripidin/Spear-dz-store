@@ -366,7 +366,7 @@ export function parseTikTokOAuthCallbackNotice(
       code: "connected",
       titleAr: "تم ربط حساب TikTok Business بنجاح",
       messageAr:
-        "تم تشفير وحفظ رموز الوصول على الخادم. اختر الحساب الإعلاني النشط ثم اربط النماذج الفورية بمنتجات كتالوج ORVA.",
+        "تم تشفير وحفظ رموز الوصول على الخادم. اختر الحساب الإعلاني النشط ثم اربط النماذج الفورية بمنتجات كتالوج SPEAR DZ.",
     };
   }
 
@@ -473,7 +473,7 @@ export function canToggleFormSync(form: PublicTikTokForm): {
     return {
       allowed: form.syncEnabled, // Allow disabling if ever left on; never allow enabling unmapped
       canEnable: false,
-      reasonAr: "يجب ربط النموذج بمنتج فعلي من كتالوج ORVA قبل تفعيل المزامنة.",
+      reasonAr: "يجب ربط النموذج بمنتج فعلي من كتالوج SPEAR DZ قبل تفعيل المزامنة.",
     };
   }
   return {
@@ -514,7 +514,7 @@ export function buildProductMappingPayload(input: ProductMappingSubmitInput): Sa
     throw new Error("معرّف النموذج (formId) مطلوب.");
   }
   if (!productId) {
-    throw new Error("يرجى اختيار منتج فعلي من كتالوج ORVA قبل الحفظ.");
+    throw new Error("يرجى اختيار منتج فعلي من كتالوج SPEAR DZ قبل الحفظ.");
   }
 
   const parsedWilaya = Math.round(Number(input.defaultWilayaCode));
@@ -575,8 +575,8 @@ export function getLeadFailureExplanation(syncStatus: TikTokLeadSyncStatus | str
       return {
         labelAr: "نموذج غير مربوط بمنتج",
         tone: "warning",
-        explanationAr: "وصل العميل من نموذج فوري غير مربوط بمنتج في كتالوج ORVA، لذلك تم حفظه بأمان دون إنشاء طلب.",
-        actionHintAr: "اربط النموذج بمنتج من كتالوج ORVA في قسم «النماذج الفورية» ثم اضغط «إعادة المحاولة».",
+        explanationAr: "وصل العميل من نموذج فوري غير مربوط بمنتج في كتالوج SPEAR DZ، لذلك تم حفظه بأمان دون إنشاء طلب.",
+        actionHintAr: "اربط النموذج بمنتج من كتالوج SPEAR DZ في قسم «النماذج الفورية» ثم اضغط «إعادة المحاولة».",
         retryable: true,
       };
     case "order_creation_failed":
