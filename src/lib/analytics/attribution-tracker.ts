@@ -156,7 +156,7 @@ export function writeFirstPartyFbcCookieIfNeeded(
   const protocol =
     options?.protocol ?? (typeof window !== "undefined" ? window.location?.protocol : undefined) ?? "http:";
   const secureFlag = protocol === "https:" ? "; Secure" : "";
-  const cookieHeader = `_fbc=${encodeURIComponent(cleanFbc)}; Path=/; Max-Age=${FBC_COOKIE_MAX_AGE_SECONDS}; SameSite=Lax${secureFlag}`;
+  const cookieHeader = `_fbc=${cleanFbc}; Path=/; Max-Age=${FBC_COOKIE_MAX_AGE_SECONDS}; SameSite=Lax${secureFlag}`;
 
   if (options?.writeCookie) {
     options.writeCookie(cookieHeader);

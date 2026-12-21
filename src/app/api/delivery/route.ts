@@ -1261,7 +1261,7 @@ export async function GET(request: NextRequest) {
         deliveryType: fb.deliveryType === "STOP_DESK" ? "استلام من المكتب (Stop Desk)" : "توصيل للمنزل",
         deliveryTime: "24 - 48 H",
         quantity: Number(fbAny.quantity || 1),
-        productName: fb.productName || "Pack ORVA",
+        productName: fb.productName || "Pack SPEAR DZ",
         productTotal: `${fb.productPrice || 4950} د.ج`,
         subtotal: Number(fb.productPrice || 4950),
         deliveryFee: Number(fb.shippingFee || 0),
@@ -3195,7 +3195,7 @@ export async function POST(request: NextRequest) {
           deliveryType === "desk" || deliveryType === "STOP_DESK" || String(deliveryType).includes("مكتب") ? 1 : 0;
         const stopDeskCode = body.stopDeskId || body.code_postal || "";
         let codAmount = body.codAmountDzd ?? body.priceNum ?? body.price ?? 0;
-        let productName = body.productName || body.items || "Pack ORVA";
+        let productName = body.productName || body.items || "Pack SPEAR DZ";
         const notes = body.notes || body.remarque || "";
         const reference = String(orderId);
 
@@ -3249,7 +3249,7 @@ export async function POST(request: NextRequest) {
                   : existingRow.total_price || existingRow.total || 5450,
               );
             }
-            productName = productName || existingRow.product_name || "Pack ORVA";
+            productName = productName || existingRow.product_name || "Pack SPEAR DZ";
           }
         } catch (fetchErr) {
           console.warn("[API /api/delivery] Could not fetch existing order from Supabase:", fetchErr);
@@ -3450,6 +3450,8 @@ export async function POST(request: NextRequest) {
           ? [baseNotes, "طلب استلام من المكتب (بلدية بدون مكتب: توصيل عادي)"].filter(Boolean).join(" | ").slice(0, 240)
           : baseNotes;
 
+        const resolvedQuantity = Math.max(1, Number(existingOrderRow?.quantity || body.quantity || 1) || 1);
+
         // 4. Create parcel in Redex / EcoTrack
         let createResult = await ecotrack.createOrder({
           reference,
@@ -3464,6 +3466,7 @@ export async function POST(request: NextRequest) {
           stop_desk: effectiveStopDeskFlag,
           code_postal: finalStopDeskCode,
           produit: productName,
+          quantite: resolvedQuantity,
           remarque: finalNotes,
           boutique: "SPEAR DZ",
         });
@@ -3488,6 +3491,7 @@ export async function POST(request: NextRequest) {
             type: 1,
             stop_desk: 0,
             produit: productName,
+            quantite: resolvedQuantity,
             remarque: [baseNotes, "تحويل تلقائي للتوصيل للمنزل (لا يوجد مكتب في البلدية)"]
               .filter(Boolean)
               .join(" | ")
@@ -3519,7 +3523,7 @@ export async function POST(request: NextRequest) {
           const { error: delivErr } = await supabase.from("deliveries").upsert(
             {
               order_id: String(orderId),
-              provider: "REDEX",
+              provider: (resolvedCourier?.config?.id || requestedCourierId || "redex").toUpperCase(),
               tracking_number: trackingCode,
               status: "CREATED",
               carrier_status: "prete_a_expedier",

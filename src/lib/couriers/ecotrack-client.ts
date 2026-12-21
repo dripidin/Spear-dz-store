@@ -968,6 +968,7 @@ export class EcoTrackClient {
           const mapResults = json.results || json.orders || json.data || json;
           chunk.forEach((item, idx) => {
             const entry =
+              (item.reference ? mapResults?.[item.reference] : undefined) ??
               mapResults?.[String(idx)] ??
               (Array.isArray(mapResults) ? mapResults[idx] : undefined) ??
               (!mapResults?.["0"] ? mapResults?.[String(idx + 1)] : undefined);
