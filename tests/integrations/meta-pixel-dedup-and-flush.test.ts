@@ -10,8 +10,8 @@ import {
   buildMetaPixelHeadScript,
   resolveMetaUsdToDzdRate,
   trackMetaInitiateCheckout,
-  trackMetaLead,
   trackMetaPageView,
+  trackMetaPurchase,
   trackMetaViewContent,
 } from "../../src/lib/analytics/meta-pixel";
 import { __testResetDatabaseInstance, __testSetDatabaseClient } from "../../src/lib/db";
@@ -213,8 +213,8 @@ async function runTests() {
       outboxRows: [
         {
           id: crypto.randomUUID(),
-          event_name: "Lead",
-          event_id: "lead:PACK1-FLUSH-1",
+          event_name: "Purchase",
+          event_id: "purchase:PACK1-FLUSH-1",
           order_id: "PACK1-FLUSH-1",
           pixel_id: testPixelId,
           action_source: "website",
@@ -299,33 +299,35 @@ async function runTests() {
     trackMetaPageView();
     trackMetaViewContent({ contentId: "PACK1", contentName: "Pack 1", priceDzd: 2800 });
     trackMetaInitiateCheckout({ contentId: "PACK1", contentName: "Pack 1", valueDzd: 2800 });
-    trackMetaLead({ orderNumber: "SPEAR-1001", contentId: "PACK1", contentName: "Pack 1", subtotalDzd: 2800 });
+    trackMetaPurchase({ orderNumber: "SPEAR-1001", contentId: "PACK1", contentName: "Pack 1", subtotalDzd: 2800 });
 
     verify(
       fbqCalls.length === 4 && fbqCalls.every((c) => c[0] === "trackSingle" && c[1] === testPixelId),
       "All meta-pixel.ts helpers call fbq('trackSingle', activePixelId, ...) with zero broadcast fbq('track')",
     );
-    const leadCall = fbqCalls[3];
+    const purchaseCall = fbqCalls[3];
     verify(
-      leadCall[2] === "Lead" &&
-        (leadCall[3] as Record<string, unknown>).value === 10 &&
-        (leadCall[4] as Record<string, unknown>).eventID === "lead:SPEAR-1001",
-      "trackMetaLead passes eventID as 5th arg to trackSingle and computes value with settings rate (2800 / 280 = 10 USD)",
+      purchaseCall[2] === "Purchase" &&
+        (purchaseCall[3] as Record<string, unknown>).value === 10 &&
+        (purchaseCall[4] as Record<string, unknown>).eventID === "purchase:SPEAR-1001",
+      "trackMetaPurchase passes purchase:<orderNumber> eventID to trackSingle and computes value with settings rate (2800 / 280 = 10 USD)",
     );
 
-    // ── 3. confirmation/page.tsx & trackMetaLead reject empty / SPEAR-CONFIRM ─
+    // ── 3. confirmation/page.tsx uses trackMetaPurchase (never Lead) & rejects SPEAR-CONFIRM ─
     const callsBeforePlaceholder = fbqCalls.length;
-    trackMetaLead({ orderNumber: "", contentId: "PACK1", contentName: "Pack 1", subtotalDzd: 2800 });
-    trackMetaLead({ orderNumber: "SPEAR-CONFIRM", contentId: "PACK1", contentName: "Pack 1", subtotalDzd: 2800 });
+    trackMetaPurchase({ orderNumber: "", contentId: "PACK1", contentName: "Pack 1", subtotalDzd: 2800 });
+    trackMetaPurchase({ orderNumber: "SPEAR-CONFIRM", contentId: "PACK1", contentName: "Pack 1", subtotalDzd: 2800 });
     const confirmSrc = fs.readFileSync(
       path.join(process.cwd(), "src/app/(storefront)/checkout/confirmation/page.tsx"),
       "utf8",
     );
     verify(
       fbqCalls.length === callsBeforePlaceholder &&
+        confirmSrc.includes("trackMetaPurchase(") &&
+        !confirmSrc.includes("trackMetaLead(") &&
         confirmSrc.includes('rawOrderNumber.toUpperCase() === "SPEAR-CONFIRM"') &&
         confirmSrc.includes("isDuplicate"),
-      "Placeholder SPEAR-CONFIRM and missing/duplicate orderNumber never emit Lead",
+      "confirmation/page.tsx emits Purchase (never Lead) and skips SPEAR-CONFIRM, missing, or duplicate orderNumber",
     );
 
     // ── 4. Exchange rate reads site_settings ONLY (ignores env override 999) ─
@@ -360,10 +362,16 @@ async function runTests() {
     );
 
     const vercelConfig = JSON.parse(fs.readFileSync(path.join(process.cwd(), "vercel.json"), "utf8"));
+    const ghWorkflow = fs.readFileSync(
+      path.join(process.cwd(), ".github/workflows/flush-meta-outbox.yml"),
+      "utf8",
+    );
     verify(
       vercelConfig?.schedules?.["flush-meta-capi-outbox"]?.path === "/api/cron/flush-meta-outbox/" &&
-        vercelConfig?.schedules?.["flush-meta-capi-outbox"]?.schedule === "*/15 * * * *",
-      "vercel.json registers lightweight flush-meta-capi-outbox schedule separate from courier reconciliation",
+        vercelConfig?.schedules?.["flush-meta-capi-outbox"]?.schedule === "0 3 * * *" &&
+        ghWorkflow.includes('cron: "*/15 * * * *"') &&
+        ghWorkflow.includes("secrets.CRON_SECRET"),
+      "vercel.json schedules daily flush (0 3 * * *) and GitHub Actions workflow runs every 15m using secrets.CRON_SECRET",
     );
 
     console.log(`\nPASS: ${passed}/${passed} Commit 2 checks succeeded.`);

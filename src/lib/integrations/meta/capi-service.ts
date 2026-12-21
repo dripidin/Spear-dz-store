@@ -6,8 +6,10 @@
  * 2. Never logs raw CAPI tokens, encryption keys, or plaintext customer PII.
  * 3. Uses modern Graph API (`v25.0` default, configurable) with `Authorization: Bearer <token>`.
  * 4. Sends currency `USD` with net `subtotal` converted from DZD (`DZD / rate`, default `245`).
- * 5. Enqueues `Lead` (`lead:<orderNumber>`) on storefront submission; enqueues `Purchase`
- *    (`purchase:<orderNumber>`) ONLY on `pending/new -> CONFIRMED/PUSHED` transitions.
+ * 5. Enqueues `Purchase` (`purchase:<orderNumber>`) ONCE on real storefront order creation
+ *    (or once when an admin rescues a quarantined spam order), sharing `purchase:<orderNumber>`
+ *    with the browser pixel for deduplication. Status changes never emit conversion events.
+ *    `OrderDelivered` stays off unless explicitly enabled in `site_settings`.
  * 6. TikTok Lead Generation orders are strictly excluded from Meta CAPI.
  *
  * SERVER-ONLY MODULE: Never import into Client Components.
@@ -49,9 +51,6 @@ const API_VERSION_REGEX = /^v\d{2,3}\.\d$/;
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const RETRY_BACKOFF_SECONDS = [60, 300, 900, 3600, 21600, 21600, 21600];
 
-const PURCHASE_TARGET_STATUSES = new Set(["CONFIRMED"]);
-const PRE_CONFIRMATION_STATUSES = new Set(["PENDING", "NEW", "UNCONFIRMED", "WAITING", "REVIEW", ""]);
-const HUMAN_STATUS_SOURCES = new Set(["manual_override", "admin", "staff", "confirmation_staff", "human"]);
 const AUTOMATED_STATUS_SOURCES = new Set([
   "courier_api",
   "courier_excel",
@@ -96,6 +95,7 @@ export interface ServerMetaConfig {
   usdToDzdRate: number;
   enabled: boolean;
   capiEnabled: boolean;
+  sendOrderDelivered: boolean;
   scope: "all" | "selected";
   pages: string[];
   isDemoMode: boolean;
@@ -131,6 +131,7 @@ export interface MetaOrderCreatedInput {
   attributionSource?: string | null;
   idempotencyKey?: string | null;
   source?: string | null;
+  isSpam?: boolean | null;
   metadata?: Record<string, unknown> | null;
 }
 
@@ -668,6 +669,9 @@ export async function getServerMetaConfig(): Promise<ServerMetaConfig> {
 
   const explicitEnabled = parseExplicitBoolean(metaJson.enabled);
   const explicitCapiEnabled = parseExplicitBoolean(metaJson.capi_enabled);
+  const explicitSendOrderDelivered =
+    parseExplicitBoolean(metaJson.send_order_delivered) ?? parseExplicitBoolean(metaJson.order_delivered_enabled);
+  const sendOrderDelivered = explicitSendOrderDelivered === true;
 
   const isUntouchedSeedMetaPlaceholder =
     !hasConfiguredDbRow &&
@@ -710,6 +714,7 @@ export async function getServerMetaConfig(): Promise<ServerMetaConfig> {
     usdToDzdRate,
     enabled,
     capiEnabled,
+    sendOrderDelivered,
     scope,
     pages,
     isDemoMode: isServerDemoMode(),
@@ -755,20 +760,6 @@ function isTikTokLeadGenOrder(order: Record<string, unknown>): boolean {
     .trim()
     .toLowerCase();
   return attributionSource === "tiktok_ads" && Boolean(importSource) && importSource !== "storefront";
-}
-
-function toUnixSeconds(value?: string | Date | number | null): number {
-  if (value instanceof Date && Number.isFinite(value.getTime())) {
-    return Math.floor(value.getTime() / 1000);
-  }
-  if (typeof value === "number" && Number.isFinite(value) && value > 0) {
-    return value > 1_000_000_000_000 ? Math.floor(value / 1000) : Math.floor(value);
-  }
-  if (typeof value === "string" && value.trim()) {
-    const parsed = Date.parse(value);
-    if (Number.isFinite(parsed)) return Math.floor(parsed / 1000);
-  }
-  return Math.floor(Date.now() / 1000);
 }
 
 /**
@@ -1290,11 +1281,19 @@ async function enqueueAndMaybeDispatch(
   };
 }
 
-// ── 4. Order Lifecycle Entrypoints (Lead & Purchase) ─────────────────────────
+// ── 4. Order Lifecycle Entrypoints (Purchase on Order Creation) ──────────────
 
 /**
- * Enqueues and best-effort dispatches a Meta `Lead` (`lead:<orderNumber>`) on storefront COD submit.
- * Strictly skips Demo mode and TikTok Lead Generation / rerouted orders.
+ * Enqueues and best-effort dispatches ONE Meta `Purchase` (`purchase:<orderNumber>`)
+ * on real (non-spam) storefront order creation — or once when an admin rescues a quarantined
+ * spam order. Uses the exact same `purchase:<orderNumber>` `event_id` as the browser pixel
+ * so Meta deduplicates browser + server signals.
+ *
+ * Strictly enforces:
+ * - Demo mode, TikTok Lead Generation, reroute child, and spam-quarantined orders excluded.
+ * - `capi_enabled: false` respected.
+ * - `createdAt` must be present and valid (never defaults to `now()`) and `>= 2026-12-20T13:30:00Z`.
+ * - Placeholder `SPEAR-CONFIRM` rejected.
  */
 export async function onOrderCreatedMetaCapi(
   orderInput: MetaOrderCreatedInput,
@@ -1303,7 +1302,15 @@ export async function onOrderCreatedMetaCapi(
   if (isServerDemoMode()) {
     return { enqueued: false, skipped: true, reason: "demo_mode" };
   }
-  if (isTikTokLeadGenOrder(orderInput as unknown as Record<string, unknown>)) {
+  const rawOrderRecord = orderInput as unknown as Record<string, unknown>;
+  if (
+    orderInput.isSpam === true ||
+    rawOrderRecord.is_spam === true ||
+    rawOrderRecord.is_spam === 1
+  ) {
+    return { enqueued: false, skipped: true, reason: "spam_quarantined", eventName: "Purchase" };
+  }
+  if (isTikTokLeadGenOrder(rawOrderRecord)) {
     return { enqueued: false, skipped: true, reason: "tiktok_lead_gen_excluded" };
   }
   const source = String(orderInput.source ?? orderInput.importSource ?? "")
@@ -1323,11 +1330,44 @@ export async function onOrderCreatedMetaCapi(
 
   const rawOrderNumber = orderInput.orderNumber.trim() ? orderInput.orderNumber : (orderInput.orderId ?? "");
   const orderNumber = rawOrderNumber.trim();
-  if (!orderNumber) {
+  if (!orderNumber || orderNumber.toUpperCase() === "SPEAR-CONFIRM") {
     return { enqueued: false, skipped: true, reason: "missing_order_number" };
   }
 
-  const eventId = `lead:${orderNumber}`;
+  const eventId = `purchase:${orderNumber}`;
+
+  const createdTiming = resolvePurchaseEventTimeSeconds(orderInput.createdAt);
+  if (createdTiming.eventTime <= 0) {
+    const reason = createdTiming.reason ?? "missing_event_time";
+    console.warn(
+      "[Meta CAPI Purchase Skipped]",
+      JSON.stringify({ eventId, orderNumber, reason }),
+    );
+    return {
+      enqueued: false,
+      skipped: true,
+      stale: true,
+      reason,
+      eventName: "Purchase",
+      eventId,
+    };
+  }
+
+  const createdMs = parseOrderCreatedAtMs({ created_at: orderInput.createdAt });
+  if (createdMs === null || createdMs < META_CAPI_CUTOVER_MS) {
+    console.warn(
+      "[Meta CAPI Purchase Skipped]",
+      JSON.stringify({ eventId, orderNumber, reason: "pre_cutover_order" }),
+    );
+    return {
+      enqueued: false,
+      skipped: true,
+      reason: "pre_cutover_order",
+      eventName: "Purchase",
+      eventId,
+    };
+  }
+
   const eventSourceUrl = sanitizeEventSourceUrl(orderInput.eventSourceUrl);
   const userData = buildMetaUserData({
     phone: orderInput.customerPhone,
@@ -1357,11 +1397,11 @@ export async function onOrderCreatedMetaCapi(
 
   return enqueueAndMaybeDispatch(
     {
-      eventName: "Lead",
+      eventName: "Purchase",
       eventId,
       orderNumber,
       pixelId: config.pixelId,
-      eventTime: toUnixSeconds(orderInput.createdAt),
+      eventTime: createdTiming.eventTime,
       eventSourceUrl,
       userData,
       customData,
@@ -1503,136 +1543,30 @@ function resolveEffectiveStatusSource(
 }
 
 /**
- * Enqueues and best-effort dispatches a Meta `Purchase` (`purchase:<orderNumber>`) ONLY when:
- * 1. Status transitions from a pre-confirmation state (`PENDING`/`NEW`/`UNCONFIRMED`/`WAITING`/`REVIEW`/`""`) to `CONFIRMED`.
- * 2. The transition came from a human (`admin`, `confirmation_staff`, `staff`, `manual_override`, `human`),
- *    never from `courier_api`, `courier_excel`, `courier_webhook`, `reconciliation`, or `webhook`.
- * 3. The order was created on or after `2026-12-20T13:30:00Z`.
- * 4. An explicit valid occurrence timestamp is present (never defaults to `now()`).
+ * Business rule: Status transitions (CONFIRMED, PUSHED, SHIPPED, DELIVERED, RETURNED, etc.)
+ * NEVER emit Meta conversion events (`Purchase` is emitted once at real order creation or spam rescue).
+ * Retained as a no-op stub so existing callers remain type-safe without emitting events.
  */
 export async function onOrderStatusChangedMetaCapi(
   input: MetaOrderStatusChangedInput,
-  options?: MetaDispatchOptions,
+  _options?: MetaDispatchOptions,
 ): Promise<MetaEnqueueResult> {
-  if (isServerDemoMode()) {
-    return { enqueued: false, skipped: true, reason: "demo_mode" };
-  }
-
-  const prev = String(input.previousStatus ?? "")
-    .trim()
-    .toUpperCase();
-  const next = String(input.nextStatus).trim().toUpperCase();
-
-  if (!PURCHASE_TARGET_STATUSES.has(next)) {
-    return { enqueued: false, skipped: true, reason: `status_${next || "empty"}_not_purchase_trigger` };
-  }
-  if (!PRE_CONFIRMATION_STATUSES.has(prev)) {
-    return { enqueued: false, skipped: true, reason: `previous_status_${prev}_already_confirmed_or_terminal` };
-  }
-
-  const config = await getServerMetaConfig();
-  if (!config.capiEnabled) {
-    return { enqueued: false, skipped: true, reason: "capi_disabled" };
-  }
-  if (!config.pixelId) {
-    return { enqueued: false, skipped: true, reason: "missing_pixel_id" };
-  }
-
-  const order = await resolveOrderForStatusChange(input.orderId, input.orderSnapshot);
-  if (order.is_spam === true || order.is_spam === 1 || order.isSpam === true) {
-    return { enqueued: false, skipped: true, reason: "spam_quarantined" };
-  }
-  if (isTikTokLeadGenOrder(order)) {
-    return { enqueued: false, skipped: true, reason: "tiktok_lead_gen_excluded" };
-  }
-
-  const { orderNumber, metadata, eventSourceUrl, userData } = extractOrderMetaTelemetry(order, input.orderId);
-  if (!orderNumber) {
-    return { enqueued: false, skipped: true, reason: "missing_order_number" };
-  }
-
-  const eventId = `purchase:${orderNumber}`;
-  const effectiveSource = resolveEffectiveStatusSource(input.statusSource, order);
-  if (AUTOMATED_STATUS_SOURCES.has(effectiveSource) || !HUMAN_STATUS_SOURCES.has(effectiveSource)) {
-    console.warn(
-      "[Meta CAPI Purchase Skipped]",
-      JSON.stringify({ eventId, orderNumber, reason: "non_human_status_source", statusSource: effectiveSource || "none" }),
-    );
-    return { enqueued: false, skipped: true, reason: "non_human_status_source", eventName: "Purchase", eventId };
-  }
-
-  if (!isOrderCreatedAtOrAfterCutover(order)) {
-    console.warn(
-      "[Meta CAPI Purchase Skipped]",
-      JSON.stringify({ eventId, orderNumber, reason: "pre_cutover_order" }),
-    );
-    return { enqueued: false, skipped: true, reason: "pre_cutover_order", eventName: "Purchase", eventId };
-  }
-
-  const subtotalDzd = resolveOrderSubtotalDzd(order);
-  const packId = order.packId ?? order.pack_id ?? metadata.packId;
-  const productName = order.productName ?? order.product_name ?? order.product_title;
-
-  const customData: Record<string, unknown> = {
-    currency: "USD",
-    value: convertDzdToUsd(subtotalDzd, config.usdToDzdRate),
-    content_ids: packId ? [String(packId)] : [],
-    ...(productName ? { content_name: String(productName) } : {}),
-    content_type: "product",
-    order_id: orderNumber,
+  const orderNumber = String(
+    input.orderSnapshot?.orderNumber ?? input.orderSnapshot?.order_id ?? input.orderId ?? "",
+  ).trim();
+  return {
+    enqueued: false,
+    skipped: true,
+    reason: "status_changes_disabled_by_business_rule",
+    eventName: "Purchase",
+    ...(orderNumber ? { eventId: `purchase:${orderNumber}` } : {}),
   };
-
-  const occurredAtCandidate = input.occurredAt ?? order.confirmed_at ?? order.confirmedAt ?? null;
-  const purchaseTiming = resolvePurchaseEventTimeSeconds(
-    occurredAtCandidate as string | Date | number | null | undefined,
-  );
-  if (purchaseTiming.eventTime <= 0) {
-    const reason = purchaseTiming.reason ?? "missing_event_time";
-    console.warn(
-      "[Meta CAPI Purchase Skipped]",
-      JSON.stringify({ eventId, orderNumber, reason }),
-    );
-    return {
-      enqueued: false,
-      skipped: true,
-      stale: true,
-      reason,
-      eventName: "Purchase",
-      eventId,
-    };
-  }
-  if (purchaseTiming.adjusted) {
-    console.info(
-      "[Meta CAPI Purchase Timing Clamped]",
-      JSON.stringify({
-        eventId,
-        orderNumber,
-        reason: purchaseTiming.reason,
-        resolvedEventTime: purchaseTiming.eventTime,
-      }),
-    );
-  }
-
-  return enqueueAndMaybeDispatch(
-    {
-      eventName: "Purchase",
-      eventId,
-      orderNumber,
-      pixelId: config.pixelId,
-      eventTime: purchaseTiming.eventTime,
-      eventSourceUrl,
-      userData,
-      customData,
-      testEventCode: config.testEventCode || undefined,
-    },
-    config,
-    options,
-  );
 }
 
 /**
  * Enqueues and best-effort dispatches a verified actual delivery signal (`OrderDelivered`,
  * `delivered:<orderNumber>`) to Meta CAPI ONLY when:
+ * 0. Explicitly enabled in `site_settings` (`integrations.meta.send_order_delivered = true`); OFF by default.
  * 1. The transition did not originate from an automated courier/reconciliation/webhook source.
  * 2. The order was created on or after `2026-12-20T13:30:00Z`.
  * 3. The order has a stored `client_user_agent`.
@@ -1655,6 +1589,9 @@ export async function onOrderDeliveredMetaCapi(
   const config = await getServerMetaConfig();
   if (!config.capiEnabled) {
     return { enqueued: false, skipped: true, reason: "capi_disabled" };
+  }
+  if (!config.sendOrderDelivered) {
+    return { enqueued: false, skipped: true, reason: "order_delivered_disabled", eventName: "OrderDelivered" };
   }
   if (!config.pixelId) {
     return { enqueued: false, skipped: true, reason: "missing_pixel_id" };

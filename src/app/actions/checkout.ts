@@ -1325,6 +1325,7 @@ async function executeCodOrderSubmission(
                   productPrice: validated.productPrice,
                   shippingFee: validated.shippingFee,
                   deliveryType: validated.deliveryType,
+                  duplicate: true,
                   quarantined: Boolean(
                     racedOrder.is_spam ||
                       racedOrder.risk_decision === "QUARANTINE" ||
@@ -1444,13 +1445,13 @@ async function executeCodOrderSubmission(
       }
     }
 
-    // 4. Shadow Quarantine Gate vs Reliable External Alerts (Telegram & Meta CAPI)
+    // 4. Shadow Quarantine Gate vs Reliable External Alerts (Telegram & Meta CAPI Purchase)
     if (riskAssessment.isSpam) {
       console.info(
-        "[Meta CAPI Checkout Lead Skipped]",
+        "[Meta CAPI Checkout Purchase Skipped]",
         JSON.stringify({
           orderNumber: finalOrderNumber,
-          eventId: `lead:${finalOrderNumber}`,
+          eventId: `purchase:${finalOrderNumber}`,
           reason: "spam_quarantined",
         }),
       );
@@ -1520,10 +1521,10 @@ async function executeCodOrderSubmission(
             ? alertResults[1].reason.message
             : String(alertResults[1].reason ?? "unknown");
         console.error(
-          "[Meta CAPI Checkout Lead Rejected]",
+          "[Meta CAPI Checkout Purchase Rejected]",
           JSON.stringify({
             orderNumber: finalOrderNumber,
-            eventId: `lead:${finalOrderNumber}`,
+            eventId: `purchase:${finalOrderNumber}`,
             error: rawErr.replace(/EAA[A-Za-z0-9_-]{8,}/g, "[REDACTED_TOKEN]"),
           }),
         );
@@ -1531,17 +1532,17 @@ async function executeCodOrderSubmission(
         const metaRes = alertResults[1].value;
         if (metaRes.skipped) {
           console.warn(
-            "[Meta CAPI Checkout Lead Skipped]",
+            "[Meta CAPI Checkout Purchase Skipped]",
             JSON.stringify({
               orderNumber: finalOrderNumber,
-              eventId: metaRes.eventId ?? `lead:${finalOrderNumber}`,
+              eventId: metaRes.eventId ?? `purchase:${finalOrderNumber}`,
               reason: metaRes.reason ?? "unknown",
               ...(metaRes.error ? { error: metaRes.error } : {}),
             }),
           );
         } else if (metaRes.status === "PERMANENT_FAILED") {
           console.error(
-            "[Meta CAPI Checkout Lead Permanent Failure]",
+            "[Meta CAPI Checkout Purchase Permanent Failure]",
             JSON.stringify({
               orderNumber: finalOrderNumber,
               eventId: metaRes.eventId,
@@ -1553,7 +1554,7 @@ async function executeCodOrderSubmission(
           );
         } else if (metaRes.status === "RETRY_SCHEDULED" || metaRes.status === "PENDING") {
           console.warn(
-            "[Meta CAPI Checkout Lead Deferred/Retry]",
+            "[Meta CAPI Checkout Purchase Deferred/Retry]",
             JSON.stringify({
               orderNumber: finalOrderNumber,
               eventId: metaRes.eventId,

@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 
 import { PostPurchaseUpsellCard } from "@/components/storefront/checkout/post-purchase-upsell-card";
-import { trackMetaLead } from "@/lib/analytics/meta-pixel";
+import { trackMetaPurchase } from "@/lib/analytics/meta-pixel";
 import { trackTikTokCompletePayment } from "@/lib/analytics/tiktok-pixel";
 import { SPEAR_CONTACT_PHONE, SPEAR_CONTACT_PHONE_DISPLAY, SPEAR_WHATSAPP_URL } from "@/lib/seo/storefront-schema";
 
@@ -129,7 +129,7 @@ function ConfirmationContent() {
     }
   };
 
-  // Client-Side Meta Pixel Lead (USD subtotal + lead:<orderNumber> dedup) & TikTok CompletePayment
+  // Client-Side Meta Pixel Purchase (USD subtotal + purchase:<orderNumber> dedup) & TikTok CompletePayment
   useEffect(() => {
     if (typeof window === "undefined") return;
 
@@ -150,14 +150,14 @@ function ConfirmationContent() {
     }
 
     // Shadow Quarantine Gate, Duplicate Guard & Placeholder Guard:
-    // never emit Lead when quarantined, duplicate, or missing/placeholder orderNumber
+    // never emit Purchase when quarantined, duplicate, or missing/placeholder orderNumber
     if (isQuarantined || isDuplicate || !rawOrderNumber || rawOrderNumber.toUpperCase() === "SPEAR-CONFIRM") {
       return;
     }
 
     const trackedProductName = summaryProductName || urlProductName || resolvePackLabel(packId)?.ar || packId;
 
-    trackMetaLead({
+    trackMetaPurchase({
       orderNumber: rawOrderNumber,
       contentId: packId,
       contentName: trackedProductName,

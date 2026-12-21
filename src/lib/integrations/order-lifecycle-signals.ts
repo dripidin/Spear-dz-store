@@ -18,7 +18,6 @@ import {
   type MetaDispatchOptions,
   type MetaEnqueueResult,
   onOrderDeliveredMetaCapi,
-  onOrderStatusChangedMetaCapi,
 } from "@/lib/integrations/meta/capi-service";
 import { dispatchTikTokOrderSignal, type TikTokDispatchOptions } from "@/lib/integrations/tiktok/events-api";
 import { getStoredFallbackOrders } from "@/lib/orders-store";
@@ -166,21 +165,10 @@ export async function notifyOrderLifecycleStatusChange(
     .toUpperCase();
   if (!next || prev === next) return;
 
-  // 1. Standard CONFIRMED conversion hooks
+  // 1. Standard CONFIRMED hooks (Meta status-change Purchase is disabled by business rule; Purchase fires at order creation)
   if (PURCHASE_STATUSES.has(next) && PRE_CONFIRMATION_STATUSES.has(prev)) {
     const { orderNumber, merged } = await resolveOrderRow(input.orderId, input.orderSnapshot);
-    const settled = await Promise.allSettled([
-      onOrderStatusChangedMetaCapi(
-        {
-          orderId: input.orderId,
-          previousStatus: input.previousStatus,
-          nextStatus: input.nextStatus,
-          occurredAt: input.occurredAt,
-          statusSource: input.statusSource,
-          orderSnapshot: merged,
-        },
-        options?.meta,
-      ),
+    await Promise.allSettled([
       dispatchTikTokOrderSignal(
         {
           eventName: "CompletePayment",
@@ -191,7 +179,6 @@ export async function notifyOrderLifecycleStatusChange(
         options?.tiktok,
       ),
     ]);
-    logMetaLifecycleOutcome("purchase_confirm", orderNumber || input.orderId, settled[0]);
     return;
   }
 

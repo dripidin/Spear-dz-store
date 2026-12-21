@@ -248,6 +248,51 @@ export function trackMetaInitiateCheckout(params: {
   });
 }
 
+/**
+ * Fires ONE browser-side Meta `Purchase` event on order confirmation with `eventID: purchase:<orderNumber>`,
+ * matching server CAPI `onOrderCreatedMetaCapi` so Meta deduplicates browser + server signals.
+ * Never fires for missing or placeholder `"SPEAR-CONFIRM"` order numbers.
+ */
+export function trackMetaPurchase(params: {
+  orderNumber: string;
+  contentId: string;
+  contentName: string;
+  subtotalDzd: number;
+  rate?: number;
+}): void {
+  const cleanOrderNumber = params.orderNumber.trim();
+  if (!cleanOrderNumber || cleanOrderNumber.toUpperCase() === "SPEAR-CONFIRM") return;
+
+  runWhenMetaReady(() => {
+    const activePixelId = resolveActiveMetaPixelId();
+    if (!activePixelId) return;
+
+    const dedupKey = `orva_meta_purchase_${cleanOrderNumber}`;
+    try {
+      if (window.sessionStorage?.getItem(dedupKey) === "1") return;
+      window.sessionStorage?.setItem(dedupKey, "1");
+    } catch {
+      // Ignore storage restrictions and emit once per mount
+    }
+
+    window.fbq?.(
+      "trackSingle",
+      activePixelId,
+      "Purchase",
+      {
+        currency: "USD",
+        value: convertDzdToUsd(params.subtotalDzd, params.rate),
+        content_ids: [params.contentId],
+        content_name: params.contentName,
+        content_type: "product",
+        order_id: cleanOrderNumber,
+      },
+      { eventID: `purchase:${cleanOrderNumber}` },
+    );
+  });
+}
+
+/** @deprecated Orders now emit `Purchase` (`trackMetaPurchase`) instead of `Lead`. */
 export function trackMetaLead(params: {
   orderNumber: string;
   contentId: string;

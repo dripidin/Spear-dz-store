@@ -1,16 +1,19 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 
+import { trackMetaPurchase } from "../../src/lib/analytics/meta-pixel";
 import { __testResetDatabaseInstance, __testSetDatabaseClient } from "../../src/lib/db";
 import {
   encryptMetaToken,
   getServerMetaConfig,
   META_CAPI_CUTOVER_ISO,
+  onOrderCreatedMetaCapi,
   onOrderDeliveredMetaCapi,
   onOrderStatusChangedMetaCapi,
   resolvePurchaseEventTimeSeconds,
 } from "../../src/lib/integrations/meta/capi-service";
 import { notifyOrderLifecycleStatusChange } from "../../src/lib/integrations/order-lifecycle-signals";
+import { mutateOrderRiskDisposition } from "../../src/lib/risk/spams-service";
 import { fallbackSettingsStore } from "../../src/lib/settings/settings-store";
 
 interface MockState {
@@ -33,7 +36,16 @@ function createMockDb(state: MockState) {
       }
 
       if (table === "orders") {
-        if (op === "update") {
+        if (op === "update" && payload) {
+          for (const row of Object.values(state.orders)) {
+            const matchedEq =
+              eqFilters.length > 0 &&
+              eqFilters.every(([col, val]) => String(row[col] ?? "") === String(val));
+            if (matchedEq) {
+              Object.assign(row, payload);
+              return { data: row, error: null };
+            }
+          }
           return { data: null, error: null };
         }
         for (const row of Object.values(state.orders)) {
@@ -131,6 +143,7 @@ function makeMockFetch(state: MockState): typeof fetch {
 }
 
 async function runTests() {
+  const prevWindow = (globalThis as any).window;
   const prevEnv = {
     META_PIXEL_ID: process.env.META_PIXEL_ID,
     NEXT_PUBLIC_META_PIXEL_ID: process.env.NEXT_PUBLIC_META_PIXEL_ID,
@@ -176,10 +189,14 @@ async function runTests() {
       id: 1,
       meta_pixel_id: testPixelId,
       meta_capi_token_encrypted: encryptedToken,
-      integrations: { meta: { pixel_id: testPixelId, enabled: true, capi_enabled: false } },
+      meta_usd_to_dzd_rate: 280,
+      integrations: { meta: { pixel_id: testPixelId, enabled: true, capi_enabled: false, usd_to_dzd_rate: 280 } },
     };
     let cfg = await getServerMetaConfig();
-    verify(cfg.capiEnabled === false && cfg.enabled === true, "Configured row with capi_enabled:false always wins over env/seed fallback");
+    verify(
+      cfg.capiEnabled === false && cfg.enabled === true && cfg.sendOrderDelivered === false,
+      "Configured row with capi_enabled:false always wins; sendOrderDelivered defaults to false",
+    );
 
     state.siteSettingsRow = {
       id: 1,
@@ -218,12 +235,13 @@ async function runTests() {
     cfg = await getServerMetaConfig();
     verify(cfg.capiEnabled === true && cfg.enabled === true, "Missing DB row falls back to env/seed default");
 
-    // Enable configured row for lifecycle tests
+    // Enable configured row with site_settings rate 280 (OrderDelivered OFF by default)
     state.siteSettingsRow = {
       id: 1,
       meta_pixel_id: testPixelId,
       meta_capi_token_encrypted: encryptedToken,
-      integrations: { meta: { pixel_id: testPixelId, enabled: true, capi_enabled: true } },
+      meta_usd_to_dzd_rate: 280,
+      integrations: { meta: { pixel_id: testPixelId, enabled: true, capi_enabled: true, usd_to_dzd_rate: 280 } },
     };
 
     // ── 2. resolvePurchaseEventTimeSeconds() never defaults to now() ──────────
@@ -238,232 +256,288 @@ async function runTests() {
     );
 
     const recentIso = new Date(Date.now() - 10 * 60 * 1000).toISOString();
-    const postCutoverCreatedAt = new Date(Math.max(Date.parse(META_CAPI_CUTOVER_ISO) + 60_000, Date.now() - 30 * 60 * 1000)).toISOString();
+    const postCutoverCreatedAt = new Date(
+      Math.max(Date.parse(META_CAPI_CUTOVER_ISO) + 60_000, Date.now() - 30 * 60 * 1000),
+    ).toISOString();
     const preCutoverCreatedAt = "2026-12-20T13:29:59.000Z";
 
-    // Seed orders
-    state.orders["ORD-VALID-PENDING"] = {
+    // ── 3. New real order -> EXACTLY ONE Purchase with matching browser & server event_id ─
+    const fbqCalls: unknown[][] = [];
+    const sessionMap = new Map<string, string>();
+    (globalThis as any).window = {
+      location: { pathname: "/checkout/confirmation", hostname: "speardz.vercel.app" },
+      _metaPixelId: testPixelId,
+      __orvaMetaUsdToDzdRate: 280,
+      fbq: (...args: unknown[]) => fbqCalls.push(args),
+      sessionStorage: {
+        getItem: (k: string) => sessionMap.get(k) ?? null,
+        setItem: (k: string, v: string) => sessionMap.set(k, v),
+      },
+    };
+
+    const callsBeforeNewOrder = state.graphCalls.length;
+    const serverPurchase = await onOrderCreatedMetaCapi(
+      {
+        orderNumber: "ORD-REAL-100",
+        customerName: "Real Buyer",
+        customerPhone: "0550112233",
+        wilayaName: "الجزائر",
+        communeName: "الجزائر الوسطى",
+        packId: "PACK1",
+        productName: "Pack 1",
+        subtotal: 2800,
+        totalPayable: 3300,
+        createdAt: postCutoverCreatedAt,
+        clientUserAgent: "Mozilla/5.0 TestAgent",
+        clientIp: "41.100.1.1",
+      },
+      { fetchImpl: mockFetch },
+    );
+    trackMetaPurchase({
+      orderNumber: "ORD-REAL-100",
+      contentId: "PACK1",
+      contentName: "Pack 1",
+      subtotalDzd: 2800,
+    });
+    const serverPayloadData = ((state.graphCalls[callsBeforeNewOrder]?.body?.data ?? []) as Array<Record<string, unknown>>)[0];
+    const browserCall = fbqCalls[0];
+    verify(
+      serverPurchase.enqueued === true &&
+        serverPurchase.status === "SENT" &&
+        serverPurchase.eventName === "Purchase" &&
+        serverPurchase.eventId === "purchase:ORD-REAL-100" &&
+        state.graphCalls.length - callsBeforeNewOrder === 1 &&
+        serverPayloadData?.event_name === "Purchase" &&
+        serverPayloadData?.event_id === "purchase:ORD-REAL-100" &&
+        (serverPayloadData?.custom_data as Record<string, unknown>)?.value === 10 &&
+        browserCall?.[0] === "trackSingle" &&
+        browserCall?.[1] === testPixelId &&
+        browserCall?.[2] === "Purchase" &&
+        (browserCall?.[3] as Record<string, unknown>)?.value === 10 &&
+        (browserCall?.[4] as Record<string, unknown>)?.eventID === "purchase:ORD-REAL-100",
+      "New real order fires exactly ONE Purchase on server & browser with matching event_id purchase:<orderNumber> and rate 280",
+    );
+
+    // ── 4. Confirm / Push / Ship / Deliver / Return -> ZERO Meta events ───────
+    state.orders["ORD-REAL-100"] = {
       id: crypto.randomUUID(),
-      order_id: "ORD-VALID-PENDING",
+      order_id: "ORD-REAL-100",
       status: "PENDING",
       created_at: postCutoverCreatedAt,
       customer_phone: "0550112233",
-      customer_name: "Test User",
-      subtotal: 4950,
-      total: 5450,
+      customer_name: "Real Buyer",
+      subtotal: 2800,
+      total: 3300,
       pack_id: "PACK1",
       client_user_agent: "Mozilla/5.0 TestAgent",
       client_ip: "41.100.1.1",
     };
-    state.orders["ORD-VALID-REVIEW"] = {
-      ...state.orders["ORD-VALID-PENDING"],
-      id: crypto.randomUUID(),
-      order_id: "ORD-VALID-REVIEW",
-      status: "REVIEW",
-    };
-    state.orders["ORD-PRE-CUTOVER"] = {
-      ...state.orders["ORD-VALID-PENDING"],
-      id: crypto.randomUUID(),
-      order_id: "ORD-PRE-CUTOVER",
-      created_at: preCutoverCreatedAt,
-    };
-    state.orders["ORD-NO-UA"] = {
-      ...state.orders["ORD-VALID-PENDING"],
-      id: crypto.randomUUID(),
-      order_id: "ORD-NO-UA",
-      client_user_agent: null,
-    };
 
-    // ── 3. Purchase fires ONLY on human pre-confirmation -> CONFIRMED post-cutover ─
-    const validConfirm = await onOrderStatusChangedMetaCapi(
-      {
-        orderId: "ORD-VALID-PENDING",
-        previousStatus: "PENDING",
-        nextStatus: "CONFIRMED",
-        statusSource: "admin",
-        occurredAt: recentIso,
-      },
-      { fetchImpl: mockFetch },
-    );
-    verify(
-      validConfirm.enqueued === true && validConfirm.status === "SENT" && validConfirm.eventName === "Purchase",
-      "Human admin PENDING -> CONFIRMED on post-cutover order with timestamp sends Purchase",
-    );
+    const callsBeforeStatusChanges = state.graphCalls.length;
+    const outboxBeforeStatusChanges = state.outboxRows.length;
 
-    const reviewConfirm = await onOrderStatusChangedMetaCapi(
-      {
-        orderId: "ORD-VALID-REVIEW",
-        previousStatus: "REVIEW",
-        nextStatus: "CONFIRMED",
-        statusSource: "confirmation_staff",
-        occurredAt: recentIso,
-      },
-      { fetchImpl: mockFetch },
-    );
-    verify(
-      reviewConfirm.enqueued === true && reviewConfirm.status === "SENT" && reviewConfirm.eventName === "Purchase",
-      "Human confirmation_staff REVIEW -> CONFIRMED sends Purchase",
-    );
+    const statusSequence: Array<[string, string, string]> = [
+      ["PENDING", "CONFIRMED", "admin"],
+      ["PENDING", "CONFIRMED", "confirmation_staff"],
+      ["CONFIRMED", "PUSHED", "admin"],
+      ["PUSHED", "SHIPPED", "courier_api"],
+      ["SHIPPED", "DELIVERED", "admin"],
+      ["SHIPPED", "DELIVERED", "courier_api"],
+      ["SHIPPED", "RETURNED", "courier_api"],
+    ];
 
-    // ── 4. Automated sources blocked for Purchase ─────────────────────────────
-    const callsBeforeAutomated = state.graphCalls.length;
-    for (const badSource of ["courier_api", "courier_excel", "reconciliation", "webhook"] as const) {
-      state.orders[`ORD-SRC-${badSource}`] = {
-        ...state.orders["ORD-VALID-PENDING"],
-        id: crypto.randomUUID(),
-        order_id: `ORD-SRC-${badSource}`,
-      };
-      const res = await onOrderStatusChangedMetaCapi(
+    for (const [prev, next, src] of statusSequence) {
+      await notifyOrderLifecycleStatusChange(
         {
-          orderId: `ORD-SRC-${badSource}`,
-          previousStatus: "PENDING",
-          nextStatus: "CONFIRMED",
-          statusSource: badSource,
+          orderId: "ORD-REAL-100",
+          previousStatus: prev,
+          nextStatus: next,
+          statusSource: src,
+          occurredAt: recentIso,
+        },
+        { meta: { fetchImpl: mockFetch } },
+      );
+      const directStatus = await onOrderStatusChangedMetaCapi(
+        {
+          orderId: "ORD-REAL-100",
+          previousStatus: prev,
+          nextStatus: next,
+          statusSource: src,
           occurredAt: recentIso,
         },
         { fetchImpl: mockFetch },
       );
-      verify(
-        res.skipped === true && res.reason === "non_human_status_source",
-        `Purchase blocked when statusSource=${badSource}`,
-      );
+      assert.equal(directStatus.skipped, true);
     }
-    verify(state.graphCalls.length === callsBeforeAutomated, "0 Graph calls emitted for automated status sources");
 
-    // ── 5. SHIPPED and PUSHED never fire Purchase ─────────────────────────────
-    state.orders["ORD-SHIPPED"] = { ...state.orders["ORD-VALID-PENDING"], id: crypto.randomUUID(), order_id: "ORD-SHIPPED" };
-    const shippedRes = await onOrderStatusChangedMetaCapi(
-      {
-        orderId: "ORD-SHIPPED",
-        previousStatus: "PENDING",
-        nextStatus: "SHIPPED",
-        statusSource: "admin",
-        occurredAt: recentIso,
-      },
+    const defaultDelivRes = await onOrderDeliveredMetaCapi(
+      { orderId: "ORD-REAL-100", statusSource: "admin", occurredAt: recentIso },
       { fetchImpl: mockFetch },
     );
-    const pushedRes = await onOrderStatusChangedMetaCapi(
-      {
-        orderId: "ORD-SHIPPED",
-        previousStatus: "PENDING",
-        nextStatus: "PUSHED",
-        statusSource: "admin",
-        occurredAt: recentIso,
-      },
-      { fetchImpl: mockFetch },
-    );
-    verify(shippedRes.skipped === true && pushedRes.skipped === true, "SHIPPED and PUSHED never fire Purchase");
 
-    // ── 6. Missing timestamp skips Purchase ───────────────────────────────────
-    state.orders["ORD-NO-TS"] = { ...state.orders["ORD-VALID-PENDING"], id: crypto.randomUUID(), order_id: "ORD-NO-TS" };
-    const noTsPurchase = await onOrderStatusChangedMetaCapi(
+    verify(
+      defaultDelivRes.skipped === true &&
+        defaultDelivRes.reason === "order_delivered_disabled" &&
+        state.graphCalls.length === callsBeforeStatusChanges &&
+        state.outboxRows.length === outboxBeforeStatusChanges,
+      "Confirm / push / ship / deliver / return emit ZERO Meta events (OrderDelivered off by default)",
+    );
+
+    // ── 5. Spam-quarantined order -> ZERO Meta events ─────────────────────────
+    const callsBeforeSpam = state.graphCalls.length;
+    const spamCreate = await onOrderCreatedMetaCapi(
       {
-        orderId: "ORD-NO-TS",
-        previousStatus: "PENDING",
-        nextStatus: "CONFIRMED",
-        statusSource: "admin",
+        orderNumber: "ORD-SPAM-200",
+        customerName: "Spam Buyer",
+        customerPhone: "0550998877",
+        packId: "PACK1",
+        productName: "Pack 1",
+        subtotal: 2800,
+        createdAt: postCutoverCreatedAt,
+        isSpam: true,
       },
       { fetchImpl: mockFetch },
     );
     verify(
-      noTsPurchase.skipped === true && noTsPurchase.reason === "missing_event_time",
-      "Missing occurrence timestamp skips Purchase without defaulting to now()",
+      spamCreate.skipped === true &&
+        spamCreate.reason === "spam_quarantined" &&
+        state.graphCalls.length === callsBeforeSpam,
+      "Spam-quarantined order sends ZERO Meta events",
     );
 
-    // ── 7. Pre-cutover order sends nothing (Purchase & OrderDelivered) ────────
-    const callsBeforePreCutover = state.graphCalls.length;
-    const prePurchase = await onOrderStatusChangedMetaCapi(
-      {
-        orderId: "ORD-PRE-CUTOVER",
-        previousStatus: "PENDING",
-        nextStatus: "CONFIRMED",
-        statusSource: "admin",
-        occurredAt: recentIso,
-      },
-      { fetchImpl: mockFetch },
-    );
-    const preDelivered = await onOrderDeliveredMetaCapi(
-      {
-        orderId: "ORD-PRE-CUTOVER",
-        statusSource: "admin",
-        occurredAt: recentIso,
-      },
-      { fetchImpl: mockFetch },
-    );
-    verify(
-      prePurchase.skipped === true &&
-        prePurchase.reason === "pre_cutover_order" &&
-        preDelivered.skipped === true &&
-        preDelivered.reason === "pre_cutover_order" &&
-        state.graphCalls.length === callsBeforePreCutover,
-      "Pre-cutover order sends nothing (neither Purchase nor OrderDelivered)",
-    );
-
-    // ── 8. Courier-sourced DELIVERED sends nothing ────────────────────────────
-    state.orders["ORD-COURIER-DELIV"] = {
-      ...state.orders["ORD-VALID-PENDING"],
+    // ── 6. Rescued spam order -> EXACTLY ONE Purchase (purchase:<orderNumber>) ─
+    state.orders["ORD-SPAM-200"] = {
       id: crypto.randomUUID(),
-      order_id: "ORD-COURIER-DELIV",
+      order_id: "ORD-SPAM-200",
+      status: "pending",
+      is_spam: true,
+      risk_score: 75,
+      risk_level: "HIGH",
+      risk_decision: "SPAM",
+      created_at: postCutoverCreatedAt,
+      customer_phone: "0550998877",
+      customer_name: "Spam Buyer",
+      subtotal: 2800,
+      total: 3300,
+      pack_id: "PACK1",
+      product_name: "Pack 1",
+      client_user_agent: "Mozilla/5.0 TestAgent",
+      client_ip: "41.100.1.2",
+      metadata: { packId: "PACK1" },
     };
-    const callsBeforeCourierDeliv = state.graphCalls.length;
-    const outboxBeforeCourierDeliv = state.outboxRows.length;
-    await notifyOrderLifecycleStatusChange(
+
+    const callsBeforeRescue = state.graphCalls.length;
+    const rescueRes = await mutateOrderRiskDisposition({
+      orderId: "ORD-SPAM-200",
+      action: "MOVE_TO_ORDERS",
+      actor: "admin:test",
+      metaOptions: { fetchImpl: mockFetch },
+    });
+    const rescuePayload = ((state.graphCalls[callsBeforeRescue]?.body?.data ?? []) as Array<Record<string, unknown>>)[0];
+    verify(
+      rescueRes.found === true &&
+        rescueRes.isSpam === false &&
+        rescueRes.leadSignalDispatched === true &&
+        state.graphCalls.length - callsBeforeRescue === 1 &&
+        rescuePayload?.event_name === "Purchase" &&
+        rescuePayload?.event_id === "purchase:ORD-SPAM-200",
+      "Rescuing a quarantined spam order sends Purchase ONCE with event_id purchase:<orderNumber>",
+    );
+
+    // Re-attempting rescue or duplicate Purchase for the same order -> 0 extra Meta calls
+    state.orders["ORD-SPAM-200"].is_spam = true;
+    const callsBeforeSecondRescue = state.graphCalls.length;
+    await mutateOrderRiskDisposition({
+      orderId: "ORD-SPAM-200",
+      action: "TRUST_SENDER",
+      actor: "admin:test",
+      metaOptions: { fetchImpl: mockFetch },
+    });
+    verify(
+      state.graphCalls.length === callsBeforeSecondRescue,
+      "Second rescue of already-dispatched order emits ZERO duplicate Meta calls",
+    );
+
+    // ── 7. Pre-cutover order & missing timestamp -> ZERO events ───────────────
+    const callsBeforeGuardChecks = state.graphCalls.length;
+    const preCutoverRes = await onOrderCreatedMetaCapi(
       {
-        orderId: "ORD-COURIER-DELIV",
-        previousStatus: "SHIPPED",
-        nextStatus: "DELIVERED",
-        statusSource: "courier_api",
-        occurredAt: recentIso,
+        orderNumber: "ORD-PRE-CUTOVER",
+        subtotal: 2800,
+        packId: "PACK1",
+        createdAt: preCutoverCreatedAt,
       },
-      { meta: { fetchImpl: mockFetch } },
+      { fetchImpl: mockFetch },
     );
-    verify(
-      state.graphCalls.length === callsBeforeCourierDeliv && state.outboxRows.length === outboxBeforeCourierDeliv,
-      "Courier-sourced DELIVERED sends nothing (no OrderDelivered and no Purchase backfill)",
+    const missingTsRes = await onOrderCreatedMetaCapi(
+      {
+        orderNumber: "ORD-MISSING-TS",
+        subtotal: 2800,
+        packId: "PACK1",
+        createdAt: null,
+      },
+      { fetchImpl: mockFetch },
     );
-
-    // ── 9. OrderDelivered requires client_user_agent and explicit timestamp ───
-    const noUaDeliv = await onOrderDeliveredMetaCapi(
-      { orderId: "ORD-NO-UA", statusSource: "admin", occurredAt: recentIso },
+    const placeholderRes = await onOrderCreatedMetaCapi(
+      {
+        orderNumber: "SPEAR-CONFIRM",
+        subtotal: 2800,
+        packId: "PACK1",
+        createdAt: postCutoverCreatedAt,
+      },
       { fetchImpl: mockFetch },
     );
     verify(
-      noUaDeliv.skipped === true && noUaDeliv.reason === "missing_client_user_agent",
-      "OrderDelivered skipped when client_user_agent is missing",
+      preCutoverRes.skipped === true &&
+        preCutoverRes.reason === "pre_cutover_order" &&
+        missingTsRes.skipped === true &&
+        missingTsRes.reason === "missing_event_time" &&
+        placeholderRes.skipped === true &&
+        placeholderRes.reason === "missing_order_number" &&
+        state.graphCalls.length === callsBeforeGuardChecks,
+      "Pre-cutover orders, missing timestamps, and SPEAR-CONFIRM send ZERO events",
     );
 
-    const noTsDeliv = await onOrderDeliveredMetaCapi(
-      { orderId: "ORD-VALID-PENDING", statusSource: "admin" },
-      { fetchImpl: mockFetch },
-    );
-    verify(
-      noTsDeliv.skipped === true && noTsDeliv.reason === "missing_event_time",
-      "OrderDelivered skipped when timestamp is missing",
-    );
-
-    // ── 10. Valid DELIVERED sends ONLY OrderDelivered (no Purchase backfill) ──
-    state.orders["ORD-DELIV-ONLY"] = {
-      ...state.orders["ORD-VALID-PENDING"],
-      id: crypto.randomUUID(),
-      order_id: "ORD-DELIV-ONLY",
+    // ── 8. OrderDelivered fires ONLY when explicitly enabled in site_settings ─
+    state.siteSettingsRow = {
+      id: 1,
+      meta_pixel_id: testPixelId,
+      meta_capi_token_encrypted: encryptedToken,
+      meta_usd_to_dzd_rate: 280,
+      integrations: {
+        meta: {
+          pixel_id: testPixelId,
+          enabled: true,
+          capi_enabled: true,
+          send_order_delivered: true,
+          usd_to_dzd_rate: 280,
+        },
+      },
     };
-    const outboxBeforeValidDeliv = state.outboxRows.length;
-    const validDeliv = await onOrderDeliveredMetaCapi(
-      { orderId: "ORD-DELIV-ONLY", statusSource: "admin", occurredAt: recentIso },
+    const courierDelivWhenEnabled = await onOrderDeliveredMetaCapi(
+      { orderId: "ORD-REAL-100", statusSource: "courier_api", occurredAt: recentIso },
       { fetchImpl: mockFetch },
     );
-    const addedForDeliv = state.outboxRows.slice(outboxBeforeValidDeliv);
+    const outboxBeforeHumanDeliv = state.outboxRows.length;
+    const humanDelivWhenEnabled = await onOrderDeliveredMetaCapi(
+      { orderId: "ORD-REAL-100", statusSource: "admin", occurredAt: recentIso },
+      { fetchImpl: mockFetch },
+    );
+    const addedForDeliv = state.outboxRows.slice(outboxBeforeHumanDeliv);
     verify(
-      validDeliv.enqueued === true &&
-        validDeliv.status === "SENT" &&
+      courierDelivWhenEnabled.skipped === true &&
+        courierDelivWhenEnabled.reason === "non_human_status_source" &&
+        humanDelivWhenEnabled.enqueued === true &&
+        humanDelivWhenEnabled.status === "SENT" &&
         addedForDeliv.length === 1 &&
         addedForDeliv[0].event_name === "OrderDelivered",
-      "Valid post-cutover DELIVERED with client_user_agent sends ONLY OrderDelivered (no Purchase backfill)",
+      "When explicitly enabled via send_order_delivered:true, human post-cutover DELIVERED with UA emits OrderDelivered only (no Purchase backfill; courier still blocked)",
     );
 
-    console.log(`\nPASS: ${passed}/${passed} Meta CAPI hotfix checks succeeded.`);
+    console.log(`\nPASS: ${passed}/${passed} Meta CAPI business-rule checks succeeded.`);
   } finally {
     __testResetDatabaseInstance();
+    (globalThis as any).window = prevWindow;
     fallbackSettingsStore.metaPixel.enabled = prevFallbackEnabled;
     fallbackSettingsStore.metaPixel.capiEnabled = prevFallbackCapiEnabled;
     for (const [k, v] of Object.entries(prevEnv)) {

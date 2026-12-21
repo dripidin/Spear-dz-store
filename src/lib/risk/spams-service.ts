@@ -575,13 +575,13 @@ export async function mutateOrderRiskDisposition(params: {
     // Non-blocking
   }
 
-  // Rescue deferred Meta CAPI `Lead` signal when moving an order OUT of Spams into Orders Management
+  // Rescue deferred Meta CAPI `Purchase` signal once when moving an order OUT of Spams into Orders Management
   let leadSignalDispatched = false;
   if (wasSpam && !nextIsSpam) {
     try {
       const metaAttribution = asRecord(meta.attribution);
       const metaTelemetry = asRecord(meta.metaTelemetry);
-      const leadRes = await onOrderCreatedMetaCapi(
+      const purchaseRes = await onOrderCreatedMetaCapi(
         {
           orderNumber: canonicalOrderNumber,
           orderId: targetRowId || canonicalOrderNumber,
@@ -600,13 +600,14 @@ export async function mutateOrderRiskDisposition(params: {
           clientIp: (dbRow.client_ip ?? metaTelemetry.clientIp ?? null) as string | null,
           clientUserAgent: (dbRow.client_user_agent ?? metaTelemetry.clientUserAgent ?? null) as string | null,
           eventSourceUrl: (dbRow.event_source_url ?? metaTelemetry.eventSourceUrl ?? null) as string | null,
-          createdAt: (dbRow.created_at ?? nowIso) as string,
+          createdAt: (dbRow.created_at ?? null) as string | null,
           attributionSource: (dbRow.attribution_source ?? null) as string | null,
+          isSpam: false,
           metadata: nextMetadata,
         },
         params.metaOptions,
       );
-      leadSignalDispatched = Boolean(leadRes.enqueued || leadRes.duplicate);
+      leadSignalDispatched = Boolean(purchaseRes.enqueued || purchaseRes.duplicate);
     } catch {
       leadSignalDispatched = false;
     }
