@@ -33,6 +33,7 @@ export type SectionChildToggleKey =
   | "showFormDeliveryChoice"
   | "showFormCommuneField"
   | "showFormCustomerAddress"
+  | "showFormCustomerEmail"
   | "showFormPickupWarning"
   | "showFormTimer";
 
@@ -76,6 +77,7 @@ export const SECTION_CHILD_TOGGLES: Partial<Record<ProductPageSectionId, readonl
     { key: "showFormCommuneField", labelAr: "حقل البلدية أو المدينة", codKey: "showCommuneField" },
     { key: "showFormDeliveryChoice", labelAr: "خيار التوصيل (منزل/مكتب)", codKey: "showDeliveryChoice" },
     { key: "showFormCustomerAddress", labelAr: "حقل عنوان التوصيل", codKey: "showCustomerAddress" },
+    { key: "showFormCustomerEmail", labelAr: "حقل البريد الإلكتروني (اختياري)", codKey: "showCustomerEmail" },
     { key: "showFormPickupWarning", labelAr: "تنبيه عدم وجود مكتب استلام", codKey: "showPickupOfficeWarning" },
     { key: "showFormTimer", labelAr: "عدّاد ندرة العرض", codKey: "showOfferTimer" },
     { key: "showCommuneOfficeNotice", labelAr: "إشعار مكتب الاستلام" },

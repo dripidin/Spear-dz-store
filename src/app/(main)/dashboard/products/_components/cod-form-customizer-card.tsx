@@ -53,6 +53,7 @@ const PAGE_BLOCK_TOGGLES = [
   { key: "showOrderForm", label: "نموذج الطلب" },
   { key: "showDeliveryChoice", label: "خيارات الاستلام" },
   { key: "showCustomerAddress", label: "عنوان الزبون" },
+  { key: "showCustomerEmail", label: "حقل البريد الإلكتروني" },
   { key: "showPickupOfficeWarning", label: "تنبيه مكتب الاستلام" },
 ] as const;
 

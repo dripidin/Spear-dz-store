@@ -70,6 +70,8 @@ export interface CodFormCustomizationConfig {
   showDeliveryChoice: boolean;
   /** Optional street / neighborhood field. Off hides it and never requires it. */
   showCustomerAddress: boolean;
+  /** Optional email field (for order receipt & Meta EMQ). Off by default. */
+  showCustomerEmail: boolean;
   /** "No pickup office in this commune" notice. Off never shows that banner. */
   showPickupOfficeWarning: boolean;
   /** Background and border of the order form only. Ignored unless formStyle is monochrome. */
@@ -125,6 +127,7 @@ export const DEFAULT_COD_FORM_CONFIG: CodFormCustomizationConfig = {
   showOrderForm: true,
   showDeliveryChoice: true,
   showCustomerAddress: true,
+  showCustomerEmail: false,
   showPickupOfficeWarning: true,
   formContrast: "black",
   formStyle: "default",
@@ -292,6 +295,7 @@ export function sanitizeCodFormConfig(raw: unknown, current?: CodFormCustomizati
     showOrderForm: flag("showOrderForm", base.showOrderForm !== false),
     showDeliveryChoice: flag("showDeliveryChoice", base.showDeliveryChoice !== false),
     showCustomerAddress: flag("showCustomerAddress", base.showCustomerAddress !== false),
+    showCustomerEmail: flag("showCustomerEmail", base.showCustomerEmail === true),
     showPickupOfficeWarning: flag("showPickupOfficeWarning", base.showPickupOfficeWarning !== false),
     formContrast,
     formStyle,

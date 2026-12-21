@@ -1208,6 +1208,22 @@ const MemoSectionView = React.memo(function SectionView({
                 </div>
               )}
 
+              {formCfg.showCustomerEmail === true && (
+                <div className="space-y-1">
+                  <label htmlFor={`${orderFormId}-email`} className={cn("block font-bold text-[10px]", skin.label)}>
+                    البريد الإلكتروني (اختياري)
+                  </label>
+                  <input
+                    id={`${orderFormId}-email`}
+                    type="email"
+                    readOnly
+                    dir="ltr"
+                    placeholder="name@example.com"
+                    className={cn("w-full rounded-lg border px-2.5 py-2 text-right font-mono text-[11px]", skin.input)}
+                  />
+                </div>
+              )}
+
               {formCfg.showCustomerAddress !== false && !isDesk && (
                 <div className="space-y-1">
                   <label htmlFor={`${orderFormId}-address`} className={cn("block font-bold text-[10px]", skin.label)}>

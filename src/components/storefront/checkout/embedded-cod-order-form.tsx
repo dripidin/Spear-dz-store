@@ -175,6 +175,7 @@ export function EmbeddedCodOrderForm({
     : resolveClassicFormSkin(formCfg.accentColor);
   const showDeliveryChoice = formCfg.showDeliveryChoice !== false;
   const showCustomerAddress = formCfg.showCustomerAddress !== false;
+  const showCustomerEmail = formCfg.showCustomerEmail === true;
   const showPickupOfficeWarning = formCfg.showPickupOfficeWarning !== false;
   const effectiveQuantity = Math.max(1, quantity ?? 1);
   const effectivePackId = lockedPackId ?? packId ?? "PACK1";
@@ -473,7 +474,7 @@ export function EmbeddedCodOrderForm({
     const matchedCommuneMeta = availableCommunes.find(
       (c) => (c.commune_name_ar || c.commune_name_fr) === communeName.trim(),
     );
-    const trimmedEmail = customerEmail.trim() || undefined;
+    const trimmedEmail = showCustomerEmail ? customerEmail.trim() || undefined : undefined;
     const ttclid = attribution?.ttclid;
     const ttp = attribution?.ttp ?? readTtpFromCookie();
     const behavioralSignals = getBehaviorTracker().snapshot({ ttclid, ttp });
@@ -816,36 +817,38 @@ export function EmbeddedCodOrderForm({
             </div>
           </div>
 
-          {/* 2B. Optional Email (improves order receipt & Meta EMQ) */}
-          <div className="flex flex-col gap-1.5">
-            <label
-              htmlFor={`${formId}-email`}
-              className="text-xs sm:text-sm font-bold flex items-center gap-1.5 text-slate-700"
-            >
-              <span>البريد الإلكتروني (اختياري — لإيصال الطلب)</span>
-            </label>
-            <input
-              id={`${formId}-email`}
-              type="email"
-              inputMode="email"
-              autoComplete="email"
-              dir="ltr"
-              placeholder="name@example.com"
-              value={customerEmail}
-              aria-invalid={Boolean(fieldErrors.customerEmail)}
-              aria-describedby={fieldErrors.customerEmail ? `${formId}-email-error` : undefined}
-              onChange={(e) => {
-                setCustomerEmail(e.target.value);
-                setFieldErrors((prev) => ({ ...prev, customerEmail: "" }));
-              }}
-              className={`${inputClassName} text-right font-mono`}
-            />
-            {fieldErrors.customerEmail && (
-              <p id={`${formId}-email-error`} role="alert" className={`text-xs font-medium ${contrast.fieldError}`}>
-                {fieldErrors.customerEmail}
-              </p>
-            )}
-          </div>
+          {/* 2B. Optional Email (hidden by default; toggled via Landing Page Designer) */}
+          {showCustomerEmail ? (
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor={`${formId}-email`}
+                className="text-xs sm:text-sm font-bold flex items-center gap-1.5 text-slate-700"
+              >
+                <span>البريد الإلكتروني (اختياري — لإيصال الطلب)</span>
+              </label>
+              <input
+                id={`${formId}-email`}
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                dir="ltr"
+                placeholder="name@example.com"
+                value={customerEmail}
+                aria-invalid={Boolean(fieldErrors.customerEmail)}
+                aria-describedby={fieldErrors.customerEmail ? `${formId}-email-error` : undefined}
+                onChange={(e) => {
+                  setCustomerEmail(e.target.value);
+                  setFieldErrors((prev) => ({ ...prev, customerEmail: "" }));
+                }}
+                className={`${inputClassName} text-right font-mono`}
+              />
+              {fieldErrors.customerEmail && (
+                <p id={`${formId}-email-error`} role="alert" className={`text-xs font-medium ${contrast.fieldError}`}>
+                  {fieldErrors.customerEmail}
+                </p>
+              )}
+            </div>
+          ) : null}
 
           {/* 3. Cascading Geographic Selectors: 69 Wilayas & Communes */}
           <div className={fieldGridClass}>

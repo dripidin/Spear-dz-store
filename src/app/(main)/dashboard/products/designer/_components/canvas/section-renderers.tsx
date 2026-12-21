@@ -384,6 +384,22 @@ function OrderFormSection({ product, config, codFormConfig, demoForm }: SectionR
           </div>
         )}
 
+        {formCfg.showCustomerEmail === true && (
+          <div>
+            <label htmlFor="designer-demo-email" className={cn("mb-1 block text-[11px] font-semibold", skin.label)}>
+              البريد الإلكتروني (اختياري)
+            </label>
+            <input
+              id="designer-demo-email"
+              type="email"
+              readOnly
+              dir="ltr"
+              placeholder="name@example.com"
+              className={cn("w-full rounded-lg border px-3 py-2 text-right font-mono text-xs", skin.input)}
+            />
+          </div>
+        )}
+
         {formCfg.showCustomerAddress !== false && demoForm.delivery === "home" && (
           <div>
             <label htmlFor="designer-demo-address" className={cn("mb-1 block text-[11px] font-semibold", skin.label)}>

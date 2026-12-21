@@ -178,6 +178,11 @@ export function InspectorLandingTab({ codFormConfig, onChange }: InspectorLandin
           onCheckedChange={(checked) => patch({ showCustomerAddress: checked })}
         />
         <InspectorToggleRow
+          label="حقل البريد الإلكتروني (اختياري)"
+          checked={codFormConfig.showCustomerEmail === true}
+          onCheckedChange={(checked) => patch({ showCustomerEmail: checked })}
+        />
+        <InspectorToggleRow
           label="إلزام عنوان التوصيل"
           checked={codFormConfig.requireDeliveryAddress}
           onCheckedChange={(checked) => patch({ requireDeliveryAddress: checked })}
