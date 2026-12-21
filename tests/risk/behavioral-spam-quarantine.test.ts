@@ -414,7 +414,7 @@ async function run() {
     try {
       const cleanResult = await submitCodOrderAction({
         customerName: "رياض منصوري",
-        customerPhone: "0551234567",
+        customerPhone: "0552847193",
         wilayaCode: 16,
         wilayaName: "الجزائر",
         communeName: "حيدرة",

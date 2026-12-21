@@ -931,7 +931,6 @@ export function RecentOrders() {
             address: order.commune || order.wilaya || "Centre Ville",
             productName: order.items,
             price: typeof order.priceNum === "number" ? order.priceNum : undefined,
-            baseUrl: activeCourier.baseUrl || undefined,
           });
           pushedCount += 1;
         } catch {
