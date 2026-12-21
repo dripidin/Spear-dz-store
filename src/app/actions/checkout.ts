@@ -342,6 +342,7 @@ function buildConfirmationRedirectUrl(params: {
   shippingFee: number;
   deliveryType: string;
   quarantined?: boolean;
+  duplicate?: boolean;
   upsellToken?: string;
 }): string {
   const searchParams = new URLSearchParams({
@@ -354,6 +355,9 @@ function buildConfirmationRedirectUrl(params: {
   });
   if (params.quarantined) {
     searchParams.set("q", "1");
+  }
+  if (params.duplicate) {
+    searchParams.set("dup", "1");
   }
   if (params.upsellToken) {
     searchParams.set("upsell", params.upsellToken);
@@ -675,10 +679,121 @@ async function executeCodOrderSubmission(
           productPrice: validated.productPrice,
           shippingFee: validated.shippingFee,
           deliveryType: validated.deliveryType,
+          duplicate: true,
           quarantined: Boolean(
             existingOrder.is_spam ||
               existingOrder.risk_decision === "QUARANTINE" ||
               existingOrder.risk_decision === "SPAM",
+          ),
+        }),
+      };
+    }
+
+    // 2B. Server-side 10-minute duplicate guard (same normalized phone + pack_id)
+    const duplicateWindowStartMs = Date.now() - 10 * 60 * 1000;
+    const duplicateWindowStartIso = new Date(duplicateWindowStartMs).toISOString();
+    let recentDuplicateOrder: {
+      order_id: string;
+      is_spam?: boolean | null;
+      risk_decision?: string | null;
+    } | null = null;
+
+    if (normalizedPhone && cleanPack) {
+      try {
+        if (supabase) {
+          let { data: recentRows, error: recentErr } = await supabase
+            .from("orders")
+            .select("order_id, pack_id, phone, customer_phone, is_spam, risk_decision, created_at, metadata")
+            .gte("created_at", duplicateWindowStartIso)
+            .order("created_at", { ascending: false })
+            .limit(25);
+
+          if (
+            recentErr &&
+            (recentErr.code === "PGRST204" ||
+              recentErr.code === "42703" ||
+              recentErr.message?.includes("column"))
+          ) {
+            const fallbackRecent = await supabase
+              .from("orders")
+              .select("order_id, pack_id, phone, created_at, metadata")
+              .gte("created_at", duplicateWindowStartIso)
+              .order("created_at", { ascending: false })
+              .limit(25);
+            recentRows = fallbackRecent.data;
+            recentErr = fallbackRecent.error;
+          }
+
+          if (!recentErr && Array.isArray(recentRows)) {
+            const matched = recentRows.find((row: Record<string, unknown>) => {
+              const rowOrderId = String(row.order_id ?? "").trim();
+              if (!rowOrderId) return false;
+              const rowCreatedMs = Date.parse(String(row.created_at ?? ""));
+              if (!Number.isFinite(rowCreatedMs) || rowCreatedMs < duplicateWindowStartMs) return false;
+              const rowPhone = normalizeAlgerianPhone(String(row.phone ?? row.customer_phone ?? ""));
+              if (!rowPhone || rowPhone !== normalizedPhone) return false;
+              const metaObj =
+                row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata)
+                  ? (row.metadata as Record<string, unknown>)
+                  : {};
+              const rowPack = String(row.pack_id ?? metaObj.packId ?? "")
+                .trim()
+                .toUpperCase();
+              return rowPack === cleanPack;
+            });
+
+            if (matched?.order_id) {
+              recentDuplicateOrder = {
+                order_id: String(matched.order_id),
+                is_spam: Boolean(matched.is_spam),
+                risk_decision: typeof matched.risk_decision === "string" ? matched.risk_decision : null,
+              };
+            }
+          }
+        }
+      } catch (dupErr: any) {
+        console.warn("[Checkout Duplicate Guard Warning]:", dupErr?.message || dupErr);
+      }
+
+      if (!recentDuplicateOrder) {
+        const fbMatch = getStoredFallbackOrders().find((fb) => {
+          const fbCreatedMs = Date.parse(String(fb.createdAt ?? ""));
+          if (!Number.isFinite(fbCreatedMs) || fbCreatedMs < duplicateWindowStartMs) return false;
+          const fbPhone = normalizeAlgerianPhone(String(fb.customerPhone ?? ""));
+          const fbPack = String(fb.packId ?? "")
+            .trim()
+            .toUpperCase();
+          return fbPhone === normalizedPhone && fbPack === cleanPack && Boolean(fb.orderNumber);
+        });
+        if (fbMatch?.orderNumber) {
+          recentDuplicateOrder = {
+            order_id: fbMatch.orderNumber,
+            is_spam: Boolean(fbMatch.isSpam),
+            risk_decision: fbMatch.riskDecision ?? null,
+          };
+        }
+      }
+    }
+
+    if (recentDuplicateOrder?.order_id) {
+      console.info(
+        `[Checkout Duplicate Guard]: Reusing recent order #${recentDuplicateOrder.order_id} (same phone + pack within 10m; skipping DB insert and Meta/Telegram events).`,
+      );
+      return {
+        success: true,
+        orderNumber: recentDuplicateOrder.order_id,
+        redirectUrl: buildConfirmationRedirectUrl({
+          orderNumber: recentDuplicateOrder.order_id,
+          packId: validated.packId,
+          totalPayable: validated.totalPayable,
+          productPrice: validated.productPrice,
+          shippingFee: validated.shippingFee,
+          deliveryType: validated.deliveryType,
+          duplicate: true,
+          quarantined: Boolean(
+            recentDuplicateOrder.is_spam ||
+              recentDuplicateOrder.risk_decision === "QUARANTINE" ||
+              recentDuplicateOrder.risk_decision === "SPAM",
           ),
         }),
       };

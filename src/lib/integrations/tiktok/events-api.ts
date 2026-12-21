@@ -88,10 +88,14 @@ export async function getServerTikTokEventsConfig(): Promise<TikTokEventsConfig>
       const db = getDatabaseClient() as any;
       const { data } = await db.from("site_settings").select("*").eq("id", 1).maybeSingle();
       if (data) {
-        if (Number(data.meta_usd_to_dzd_rate) > 0) {
-          usdToDzdRate = Number(data.meta_usd_to_dzd_rate);
-        }
         const integrations = asRecord(data.integrations);
+        const metaJson = asRecord(integrations.meta);
+        const settingsRate = [data.meta_usd_to_dzd_rate, metaJson.usd_to_dzd_rate]
+          .map((v) => Number(v))
+          .find((n) => Number.isFinite(n) && n > 0);
+        if (settingsRate) {
+          usdToDzdRate = settingsRate;
+        }
         const tp = asRecord(integrations.tiktok_pixel);
         if (typeof tp.pixel_id === "string" && tp.pixel_id.trim()) {
           pixelCode = sanitizeTikTokPixelId(tp.pixel_id.trim()) || pixelCode;

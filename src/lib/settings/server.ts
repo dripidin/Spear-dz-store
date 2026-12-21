@@ -2069,9 +2069,7 @@ async function readPublicSettingsSnapshotUncached(
               meta.api_version ||
               process.env.META_CAPI_API_VERSION,
           );
-          snapshot.metaPixel.usdToDzdRate = normalizeUsdToDzdRate(
-            data.meta_usd_to_dzd_rate ?? meta.usd_to_dzd_rate ?? process.env.META_USD_TO_DZD_RATE,
-          );
+          snapshot.metaPixel.usdToDzdRate = normalizeUsdToDzdRate(data.meta_usd_to_dzd_rate ?? meta.usd_to_dzd_rate);
         } else {
           const rawPixel =
             (typeof data.meta_pixel_id === "string" && data.meta_pixel_id.trim()) ||

@@ -69,7 +69,7 @@ export async function GET(request: NextRequest) {
     outboxHealth,
     cronHealth: {
       cronSecretConfigured,
-      endpoint: "/api/cron/reconcile-couriers/",
+      endpoint: "/api/cron/flush-meta-outbox/",
     },
   });
 }

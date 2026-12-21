@@ -631,7 +631,7 @@ export async function getServerMetaConfig(): Promise<ServerMetaConfig> {
   );
 
   const usdToDzdRate =
-    [row?.meta_usd_to_dzd_rate, metaJson.usd_to_dzd_rate, process.env.META_USD_TO_DZD_RATE]
+    [row?.meta_usd_to_dzd_rate, metaJson.usd_to_dzd_rate]
       .map((v) => Number(v))
       .find((n) => Number.isFinite(n) && n > 0) ?? DEFAULT_META_USD_TO_DZD_RATE;
 

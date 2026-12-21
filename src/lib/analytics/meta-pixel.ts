@@ -76,7 +76,7 @@ export function isMetaPixelAllowedForPath(
   });
 }
 
-/** Resolves the DZD-per-USD conversion rate from override, runtime config, env, or fallback 245. */
+/** Resolves the DZD-per-USD conversion rate from settings override or injected site_settings runtime config. */
 export function resolveMetaUsdToDzdRate(rateOverride?: number): number {
   if (typeof rateOverride === "number" && Number.isFinite(rateOverride) && rateOverride > 0) {
     return rateOverride;
@@ -88,10 +88,6 @@ export function resolveMetaUsdToDzdRate(rateOverride?: number): number {
     window.__orvaMetaUsdToDzdRate > 0
   ) {
     return window.__orvaMetaUsdToDzdRate;
-  }
-  const envRate = typeof process !== "undefined" ? Number(process.env?.NEXT_PUBLIC_META_USD_TO_DZD_RATE) : Number.NaN;
-  if (Number.isFinite(envRate) && envRate > 0) {
-    return envRate;
   }
   return DEFAULT_META_USD_TO_DZD_RATE;
 }
@@ -153,7 +149,7 @@ export function buildMetaPixelHeadScript(config: MetaPixelConfig): string {
       window.__orvaMetaLoadedIds[pixelId] = true;
       window.fbq('init', pixelId);
     }
-    window.fbq('track', 'PageView');
+    window.fbq('trackSingle', pixelId, 'PageView');
     try { if (typeof CustomEvent === 'function') window.dispatchEvent(new CustomEvent('orva:meta-pixel-loaded')); } catch (err) {}
     if (Array.isArray(window.__orvaMetaPendingQueue) && window.__orvaMetaPendingQueue.length) {
       var q = window.__orvaMetaPendingQueue.splice(0);
@@ -195,10 +191,20 @@ function runWhenMetaReady(callback: () => void): void {
   }
 }
 
+function resolveActiveMetaPixelId(): string {
+  if (typeof window !== "undefined") {
+    const runtimeId = sanitizeMetaPixelId(window._metaPixelId);
+    if (runtimeId) return runtimeId;
+  }
+  return typeof process !== "undefined" ? sanitizeMetaPixelId(process.env?.NEXT_PUBLIC_META_PIXEL_ID) : "";
+}
+
 export function trackMetaPageView(): void {
   if (!canEmitMetaPathAndSession() || typeof window.fbq !== "function") return;
+  const activePixelId = resolveActiveMetaPixelId();
+  if (!activePixelId) return;
   try {
-    window.fbq("track", "PageView");
+    window.fbq("trackSingle", activePixelId, "PageView");
   } catch {
     // Non-blocking analytics
   }
@@ -211,7 +217,9 @@ export function trackMetaViewContent(params: {
   rate?: number;
 }): void {
   runWhenMetaReady(() => {
-    window.fbq?.("track", "ViewContent", {
+    const activePixelId = resolveActiveMetaPixelId();
+    if (!activePixelId) return;
+    window.fbq?.("trackSingle", activePixelId, "ViewContent", {
       currency: "USD",
       value: convertDzdToUsd(params.priceDzd, params.rate),
       content_ids: [params.contentId],
@@ -228,7 +236,9 @@ export function trackMetaInitiateCheckout(params: {
   rate?: number;
 }): void {
   runWhenMetaReady(() => {
-    window.fbq?.("track", "InitiateCheckout", {
+    const activePixelId = resolveActiveMetaPixelId();
+    if (!activePixelId) return;
+    window.fbq?.("trackSingle", activePixelId, "InitiateCheckout", {
       currency: "USD",
       value: convertDzdToUsd(params.valueDzd, params.rate),
       content_ids: [params.contentId],
@@ -246,9 +256,12 @@ export function trackMetaLead(params: {
   rate?: number;
 }): void {
   const cleanOrderNumber = params.orderNumber.trim();
-  if (!cleanOrderNumber) return;
+  if (!cleanOrderNumber || cleanOrderNumber.toUpperCase() === "SPEAR-CONFIRM") return;
 
   runWhenMetaReady(() => {
+    const activePixelId = resolveActiveMetaPixelId();
+    if (!activePixelId) return;
+
     const dedupKey = `orva_meta_lead_${cleanOrderNumber}`;
     try {
       if (window.sessionStorage?.getItem(dedupKey) === "1") return;
@@ -258,7 +271,8 @@ export function trackMetaLead(params: {
     }
 
     window.fbq?.(
-      "track",
+      "trackSingle",
+      activePixelId,
       "Lead",
       {
         currency: "USD",

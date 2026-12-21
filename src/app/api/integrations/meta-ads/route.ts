@@ -159,10 +159,6 @@ export async function GET(request: NextRequest) {
   try {
     const timeRange = request.nextUrl.searchParams.get("timeRange") || "last_7d";
     const limitParam = Math.max(1, Math.min(100, Number(request.nextUrl.searchParams.get("limit") || 10) || 10));
-    const exchangeRateDzd = Math.max(
-      1,
-      Number(request.nextUrl.searchParams.get("exchangeRateDzd") || process.env.META_USD_TO_DZD_RATE || 245) || 245,
-    );
 
     const [settings, metaConfig, products, orders, returnFeesByWilaya] = await Promise.all([
       getAdminSettingsInternal(),
@@ -171,6 +167,12 @@ export async function GET(request: NextRequest) {
       loadOrdersForMetaAnalytics(),
       getReturnFeesByWilayaMap().catch(() => ({}) as Record<number, number>),
     ]);
+
+    const queryRate = Number(request.nextUrl.searchParams.get("exchangeRateDzd"));
+    const exchangeRateDzd = Math.max(
+      1,
+      Number.isFinite(queryRate) && queryRate > 0 ? queryRate : metaConfig.usdToDzdRate,
+    );
 
     const accessToken = (
       process.env.META_ADS_ACCESS_TOKEN ||

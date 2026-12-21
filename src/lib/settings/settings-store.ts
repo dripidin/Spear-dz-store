@@ -260,7 +260,7 @@ export const fallbackSettingsStore: AdminSettingsRecord = {
     hasCapiToken: false,
     capiTokenMask: "",
     apiVersion: (process.env.META_CAPI_API_VERSION || "v25.0").trim() || "v25.0",
-    usdToDzdRate: Number(process.env.META_USD_TO_DZD_RATE) > 0 ? Number(process.env.META_USD_TO_DZD_RATE) : 245,
+    usdToDzdRate: 245,
     testEventCode: process.env.META_TEST_EVENT_CODE || "",
     enabled: true,
     capiEnabled: true,

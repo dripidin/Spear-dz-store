@@ -75,7 +75,8 @@ function parsePositiveOrZeroParam(raw: string | null, fallback: number): number 
 function ConfirmationContent() {
   const searchParams = useSearchParams();
 
-  const orderNumber = searchParams.get("orderNumber") || "SPEAR-CONFIRM";
+  const rawOrderNumber = searchParams.get("orderNumber")?.trim() || "";
+  const orderNumber = rawOrderNumber || "SPEAR-CONFIRM";
   const packId = searchParams.get("pack") || "PACK1";
   const total = parsePositiveOrZeroParam(searchParams.get("total"), 20900);
   const subtotal = parsePositiveOrZeroParam(searchParams.get("subtotal"), 20400);
@@ -83,6 +84,7 @@ function ConfirmationContent() {
   const urlProductName = searchParams.get("productName")?.trim() || "";
   const isStopDesk = searchParams.get("deliveryType") === "STOP_DESK";
   const isQuarantined = searchParams.get("q") === "1";
+  const isDuplicate = searchParams.get("dup") === "1";
   const upsellToken = searchParams.get("upsell")?.trim() ?? "";
   const [upsellTotalOverride, setUpsellTotalOverride] = useState<number | null>(null);
   const displayedTotal = upsellTotalOverride ?? total;
@@ -147,21 +149,22 @@ function ConfirmationContent() {
       // Ignore storage restrictions
     }
 
-    // Shadow Quarantine Gate: suppress browser Meta & TikTok pixel signals for quarantined spams
-    if (isQuarantined) {
+    // Shadow Quarantine Gate, Duplicate Guard & Placeholder Guard:
+    // never emit Lead when quarantined, duplicate, or missing/placeholder orderNumber
+    if (isQuarantined || isDuplicate || !rawOrderNumber || rawOrderNumber.toUpperCase() === "SPEAR-CONFIRM") {
       return;
     }
 
     const trackedProductName = summaryProductName || urlProductName || resolvePackLabel(packId)?.ar || packId;
 
     trackMetaLead({
-      orderNumber,
+      orderNumber: rawOrderNumber,
       contentId: packId,
       contentName: trackedProductName,
       subtotalDzd: subtotal,
     });
 
-    const ttDedupKey = `orva_tt_complete_${orderNumber}`;
+    const ttDedupKey = `orva_tt_complete_${rawOrderNumber}`;
     let shouldFireTikTok = true;
     try {
       if (window.sessionStorage?.getItem(ttDedupKey) === "1") {
@@ -175,13 +178,13 @@ function ConfirmationContent() {
 
     if (shouldFireTikTok) {
       trackTikTokCompletePayment({
-        orderNumber,
+        orderNumber: rawOrderNumber,
         contentId: packId,
         contentName: trackedProductName,
         valueDzd: total,
       });
     }
-  }, [isQuarantined, orderNumber, packId, subtotal, total, urlProductName]);
+  }, [isDuplicate, isQuarantined, orderNumber, packId, rawOrderNumber, subtotal, total, urlProductName]);
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">
