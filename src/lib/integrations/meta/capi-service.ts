@@ -27,11 +27,17 @@ import {
 import { getStoredFallbackOrders } from "@/lib/orders-store";
 import { fallbackSettingsStore } from "@/lib/settings/settings-store";
 
-import { buildMetaUserData, convertDzdToUsd, type MetaUserData, sanitizeEventSourceUrl, sha256Hex } from "./hashing";
+import {
+  buildMetaDeliveredEventId,
+  buildMetaOrderCustomData,
+  buildMetaPurchaseEventId,
+  DEFAULT_META_USD_TO_DZD_RATE,
+} from "./custom-data";
+import { buildMetaUserData, type MetaUserData, sanitizeEventSourceUrl, sha256Hex } from "./hashing";
 import crypto from "node:crypto";
 
 export const DEFAULT_META_API_VERSION = "v25.0";
-export const DEFAULT_META_USD_TO_DZD_RATE = 245;
+export { DEFAULT_META_USD_TO_DZD_RATE };
 export const META_CAPI_HTTP_TIMEOUT_MS = 4_000;
 export const META_OUTBOX_LEASE_SECONDS = 60;
 export const META_MAX_ATTEMPTS = 8;
@@ -118,8 +124,8 @@ export interface MetaOrderCreatedInput {
   communeName?: string | null;
   packId?: string | null;
   productName?: string | null;
-  subtotal: number;
-  totalPayable?: number;
+  subtotal?: number | null;
+  totalPayable?: number | null;
   fbclid?: string | null;
   fbp?: string | null;
   fbc?: string | null;
@@ -1326,7 +1332,7 @@ export async function onOrderCreatedMetaCapi(
     return { enqueued: false, skipped: true, reason: "missing_order_number" };
   }
 
-  const eventId = `purchase:${orderNumber}`;
+  const eventId = buildMetaPurchaseEventId(orderNumber);
 
   const createdTiming = resolvePurchaseEventTimeSeconds(orderInput.createdAt);
   if (createdTiming.eventTime <= 0) {
@@ -1354,6 +1360,28 @@ export async function onOrderCreatedMetaCapi(
     };
   }
 
+  const customDataResult = buildMetaOrderCustomData({
+    orderId: orderNumber,
+    subtotalDzd: orderInput.subtotal,
+    totalDzd: orderInput.totalPayable,
+    usdToDzdRate: config.usdToDzdRate,
+    contentId: orderInput.packId,
+    contentName: orderInput.productName,
+  });
+  if (!customDataResult.ok) {
+    console.warn(
+      "[Meta CAPI Purchase Skipped]",
+      JSON.stringify({ eventId, orderNumber, reason: customDataResult.reason }),
+    );
+    return {
+      enqueued: false,
+      skipped: true,
+      reason: customDataResult.reason,
+      eventName: "Purchase",
+      eventId,
+    };
+  }
+
   const eventSourceUrl = sanitizeEventSourceUrl(orderInput.eventSourceUrl);
   const userData = buildMetaUserData({
     phone: orderInput.customerPhone,
@@ -1371,16 +1399,6 @@ export async function onOrderCreatedMetaCapi(
     clientUserAgent: orderInput.clientUserAgent,
   });
 
-  const valueUsd = convertDzdToUsd(Number(orderInput.subtotal), config.usdToDzdRate);
-  const customData: Record<string, unknown> = {
-    currency: "USD",
-    value: valueUsd,
-    content_ids: orderInput.packId ? [orderInput.packId] : [],
-    ...(orderInput.productName ? { content_name: orderInput.productName } : {}),
-    content_type: "product",
-    order_id: orderNumber,
-  };
-
   return enqueueAndMaybeDispatch(
     {
       eventName: "Purchase",
@@ -1390,33 +1408,12 @@ export async function onOrderCreatedMetaCapi(
       eventTime: createdTiming.eventTime,
       eventSourceUrl,
       userData,
-      customData,
+      customData: customDataResult.customData,
       testEventCode: config.testEventCode || undefined,
     },
     config,
     options,
   );
-}
-
-function parseAmountLike(val: unknown): number {
-  if (typeof val === "number" && Number.isFinite(val)) return val;
-  if (typeof val === "string") {
-    const cleaned = val.replace(/,/g, "").match(/(\d+(?:\.\d+)?)/);
-    return cleaned ? Number(cleaned[1]) : 0;
-  }
-  return 0;
-}
-
-function resolveOrderSubtotalDzd(record: Record<string, unknown>): number {
-  const direct = Number(record.subtotal ?? record.productPrice ?? record.product_price ?? 0);
-  if (Number.isFinite(direct) && direct > 0) return direct;
-  const unitPrice = Number(record.unit_price ?? 0);
-  if (Number.isFinite(unitPrice) && unitPrice > 0) return unitPrice;
-  const parsedProductTotal = parseAmountLike(record.product_total);
-  if (parsedProductTotal > 0) return parsedProductTotal;
-  const total = Number(record.total ?? record.total_payable ?? record.totalPayable ?? 0);
-  const fee = Number(record.delivery_fee ?? record.shippingFee ?? 0);
-  return Math.max(0, total - (Number.isFinite(fee) ? fee : 0));
 }
 
 async function resolveOrderForStatusChange(
@@ -1593,7 +1590,7 @@ export async function onOrderDeliveredMetaCapi(
     return { enqueued: false, skipped: true, reason: "missing_order_number" };
   }
 
-  const eventId = `delivered:${orderNumber}`;
+  const eventId = buildMetaDeliveredEventId(orderNumber);
 
   if (!isOrderCreatedAtOrAfterCutover(order)) {
     console.warn(
@@ -1617,10 +1614,43 @@ export async function onOrderDeliveredMetaCapi(
     };
   }
 
-  const subtotalDzd = resolveOrderSubtotalDzd(order);
-  const valueUsd = convertDzdToUsd(subtotalDzd, config.usdToDzdRate);
+  const rawSubtotal = order.subtotal ?? order.productPrice ?? order.product_price ?? null;
+  const rawTotal = order.total ?? order.total_payable ?? order.totalPayable ?? order.total_price ?? null;
   const packId = order.packId ?? order.pack_id ?? metadata.packId;
   const productName = order.productName ?? order.product_name ?? order.product_title;
+
+  const rawPaymentStatus = String(order.payment_status ?? order.paymentStatus ?? "UNPAID")
+    .trim()
+    .toUpperCase();
+  const paymentStatus = rawPaymentStatus || "UNPAID";
+
+  const customDataResult = buildMetaOrderCustomData({
+    orderId: orderNumber,
+    subtotalDzd: rawSubtotal,
+    totalDzd: rawTotal,
+    usdToDzdRate: config.usdToDzdRate,
+    contentId: packId ? String(packId) : null,
+    contentName: productName ? String(productName) : null,
+    extra: {
+      payment_status: paymentStatus,
+      is_fake_order: false,
+      customer_verified: true,
+      delivery_status: "delivered",
+    },
+  });
+  if (!customDataResult.ok) {
+    console.warn(
+      "[Meta CAPI OrderDelivered Skipped]",
+      JSON.stringify({ eventId, orderNumber, reason: customDataResult.reason }),
+    );
+    return {
+      enqueued: false,
+      skipped: true,
+      reason: customDataResult.reason,
+      eventName: "OrderDelivered",
+      eventId,
+    };
+  }
 
   const deliveryOccurredCandidate =
     input.occurredAt ??
@@ -1657,11 +1687,6 @@ export async function onOrderDeliveredMetaCapi(
     );
   }
 
-  const rawPaymentStatus = String(order.payment_status ?? order.paymentStatus ?? "UNPAID")
-    .trim()
-    .toUpperCase();
-  const paymentStatus = rawPaymentStatus || "UNPAID";
-
   return enqueueAndMaybeDispatch(
     {
       eventName: "OrderDelivered",
@@ -1671,19 +1696,7 @@ export async function onOrderDeliveredMetaCapi(
       eventTime: deliveredTiming.eventTime,
       eventSourceUrl,
       userData,
-      customData: {
-        currency: "USD",
-        value: valueUsd,
-        content_ids: packId ? [String(packId)] : [],
-        ...(productName ? { content_name: String(productName) } : {}),
-        content_type: "product",
-        order_id: orderNumber,
-        payment_method: "COD",
-        payment_status: paymentStatus,
-        is_fake_order: false,
-        customer_verified: true,
-        delivery_status: "delivered",
-      },
+      customData: customDataResult.customData,
       testEventCode: config.testEventCode || undefined,
     },
     config,

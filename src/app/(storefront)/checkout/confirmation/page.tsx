@@ -72,14 +72,24 @@ function parsePositiveOrZeroParam(raw: string | null, fallback: number): number 
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
 }
 
+function parseStrictQueryAmount(raw: string | null): number | null {
+  if (raw === null || raw.trim() === "") return null;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? parsed : Number.NaN;
+}
+
 function ConfirmationContent() {
   const searchParams = useSearchParams();
 
   const rawOrderNumber = searchParams.get("orderNumber")?.trim() || "";
   const orderNumber = rawOrderNumber || "SPEAR-CONFIRM";
   const packId = searchParams.get("pack") || "PACK1";
-  const total = parsePositiveOrZeroParam(searchParams.get("total"), 20900);
-  const subtotal = parsePositiveOrZeroParam(searchParams.get("subtotal"), 20400);
+  const rawTotalParam = searchParams.get("total");
+  const rawSubtotalParam = searchParams.get("subtotal");
+  const total = parsePositiveOrZeroParam(rawTotalParam, 20900);
+  const subtotal = parsePositiveOrZeroParam(rawSubtotalParam, 20400);
+  const strictMetaTotal = parseStrictQueryAmount(rawTotalParam);
+  const strictMetaSubtotal = parseStrictQueryAmount(rawSubtotalParam);
   const shipping = parsePositiveOrZeroParam(searchParams.get("shipping"), 500);
   const urlProductName = searchParams.get("productName")?.trim() || "";
   const isStopDesk = searchParams.get("deliveryType") === "STOP_DESK";
@@ -161,7 +171,8 @@ function ConfirmationContent() {
       orderNumber: rawOrderNumber,
       contentId: packId,
       contentName: trackedProductName,
-      subtotalDzd: subtotal,
+      subtotalDzd: strictMetaSubtotal,
+      totalDzd: strictMetaTotal,
     });
 
     const ttDedupKey = `orva_tt_complete_${rawOrderNumber}`;
@@ -184,7 +195,17 @@ function ConfirmationContent() {
         valueDzd: total,
       });
     }
-  }, [isDuplicate, isQuarantined, orderNumber, packId, rawOrderNumber, subtotal, total, urlProductName]);
+  }, [
+    isDuplicate,
+    isQuarantined,
+    orderNumber,
+    packId,
+    rawOrderNumber,
+    strictMetaSubtotal,
+    strictMetaTotal,
+    total,
+    urlProductName,
+  ]);
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">

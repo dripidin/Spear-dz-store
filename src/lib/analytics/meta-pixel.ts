@@ -5,12 +5,17 @@
  */
 
 import { isDemoModeAllowed } from "@/lib/demo-environment";
+import {
+  buildMetaOrderCustomData,
+  buildMetaPurchaseEventId,
+  DEFAULT_META_USD_TO_DZD_RATE,
+} from "@/lib/integrations/meta/custom-data";
 import { safeJsonForScript, sanitizePixelPages } from "@/lib/security/html-csv-sanitize";
 
 import { isExcludedAdminPixelPath, normalizePixelPathname } from "./tiktok-pixel";
 
 export const META_PIXEL_ID_REGEX = /^\d{12,20}$/;
-export const DEFAULT_META_USD_TO_DZD_RATE = 245;
+export { DEFAULT_META_USD_TO_DZD_RATE };
 
 export type MetaPixelScope = "all" | "selected";
 
@@ -311,15 +316,34 @@ export function trackMetaPurchase(params: {
   orderNumber: string;
   contentId: string;
   contentName: string;
-  subtotalDzd: number;
+  subtotalDzd?: unknown;
+  totalDzd?: unknown;
   rate?: number;
 }): void {
   const cleanOrderNumber = params.orderNumber.trim();
   if (!cleanOrderNumber || cleanOrderNumber.toUpperCase() === "SPEAR-CONFIRM") return;
 
+  const eventId = buildMetaPurchaseEventId(cleanOrderNumber);
+
   runWhenMetaReady(() => {
     const activePixelId = resolveActiveMetaPixelId();
     if (!activePixelId) return;
+
+    const customDataResult = buildMetaOrderCustomData({
+      orderId: cleanOrderNumber,
+      subtotalDzd: params.subtotalDzd,
+      totalDzd: params.totalDzd,
+      usdToDzdRate: resolveMetaUsdToDzdRate(params.rate),
+      contentId: params.contentId,
+      contentName: params.contentName,
+    });
+    if (!customDataResult.ok) {
+      console.warn(
+        "[Meta Pixel Purchase Skipped]",
+        JSON.stringify({ eventId, orderNumber: cleanOrderNumber, reason: customDataResult.reason }),
+      );
+      return;
+    }
 
     const dedupKey = `orva_meta_purchase_${cleanOrderNumber}`;
     try {
@@ -329,20 +353,7 @@ export function trackMetaPurchase(params: {
       // Ignore storage restrictions and emit once per mount
     }
 
-    window.fbq?.(
-      "trackSingle",
-      activePixelId,
-      "Purchase",
-      {
-        currency: "USD",
-        value: convertDzdToUsd(params.subtotalDzd, params.rate),
-        content_ids: [params.contentId],
-        content_name: params.contentName,
-        content_type: "product",
-        order_id: cleanOrderNumber,
-      },
-      { eventID: `purchase:${cleanOrderNumber}` },
-    );
+    window.fbq?.("trackSingle", activePixelId, "Purchase", customDataResult.customData, { eventID: eventId });
   });
 }
 
