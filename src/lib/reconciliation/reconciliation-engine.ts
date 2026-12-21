@@ -1376,24 +1376,34 @@ export async function persistAuthoritativeOrderPatch(params: {
   if (patch.driverPhone) extraUpdate.driver_phone = patch.driverPhone;
 
   let persisted = false;
+  let existingDeliveredAt: string | null = null;
   if (isDatabaseConfigured()) {
     try {
       const supabase = getDatabaseClient() as any;
       const safeKey = orderId.trim();
-      if (patch.storeStatus && !previousStatus) {
+      if (patch.storeStatus) {
         try {
-          const { data: prevRow } = await applyOrEquals(supabase.from("orders").select("status"), [
-            ["order_id", safeKey],
-            ["order_number", safeKey],
-          ])
+          const { data: prevRow } = await applyOrEquals(
+            supabase.from("orders").select("status, delivery_verified_at"),
+            [
+              ["order_id", safeKey],
+              ["order_number", safeKey],
+            ],
+          )
             .limit(1)
             .maybeSingle();
-          if (typeof prevRow?.status === "string" && prevRow.status.trim()) {
+          if (!previousStatus && typeof prevRow?.status === "string" && prevRow.status.trim()) {
             previousStatus = prevRow.status;
+          }
+          if (typeof prevRow?.delivery_verified_at === "string" && prevRow.delivery_verified_at.trim()) {
+            existingDeliveredAt = prevRow.delivery_verified_at;
           }
         } catch {
           // Optional pre-update status read
         }
+      }
+      if (patch.storeStatus?.toUpperCase() === "DELIVERED" && !existingDeliveredAt) {
+        extraUpdate.delivery_verified_at = nowIso;
       }
       const coreRes = await applyOrEquals(supabase.from("orders").update(coreUpdate), [
         ["order_id", safeKey],
@@ -1442,6 +1452,8 @@ export async function persistAuthoritativeOrderPatch(params: {
   }
   if (fbChanged) saveAllFallbackOrders(fbAll);
 
+  const deliveredAtIso =
+    patch.storeStatus?.toUpperCase() === "DELIVERED" ? existingDeliveredAt || nowIso : existingDeliveredAt;
   if (
     persisted &&
     patch.storeStatus &&
@@ -1452,6 +1464,7 @@ export async function persistAuthoritativeOrderPatch(params: {
         orderId,
         previousStatus,
         nextStatus: patch.storeStatus,
+        occurredAt: deliveredAtIso,
         statusSource: effectiveStatusSource,
       });
     } catch (capiErr) {

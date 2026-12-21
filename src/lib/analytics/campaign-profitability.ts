@@ -80,30 +80,30 @@ const DEFAULT_PRODUCT_COSTS_FALLBACK: Record<
   string,
   { title: string; sku: string; purchaseCost: number; marketingCost: number }
 > = {
-  prod_pack_1_pro: {
-    title: "باك كومبريسار و المفاتيح 4 في 1",
-    sku: "ORVA-P1-4950",
-    purchaseCost: 2400,
+  pack_hightech_5in1: {
+    title: "عرض النخبة 5 في 1",
+    sku: "SPDZ-P1-5IN1",
+    purchaseCost: 0,
     marketingCost: 850,
   },
-  prod_pack_2_elite: {
+  pack_sound_4in1: {
     title: "عرض الصوت والطاقة 4 في 1",
-    sku: "ORVA-P2-12950",
-    purchaseCost: 7200,
-    marketingCost: 1400,
+    sku: "SPDZ-P2-4IN1",
+    purchaseCost: 0,
+    marketingCost: 850,
   },
-  prod_pack_3_ultra: {
-    title: "باك سودير كراون MMA-200 MINI",
-    sku: "ORVA-P3-15950",
-    purchaseCost: 9200,
-    marketingCost: 1650,
+  speaker_mic_bs232: {
+    title: "مكبر صوت بلوتوث BS-232A + ميكروفون",
+    sku: "SPDZ-BS232",
+    purchaseCost: 0,
+    marketingCost: 850,
   },
-  prod_sac_yamaha: {
-    title: "Sac Banane Moto Yamaha",
-    sku: "ORVA-SAC-YAM",
-    purchaseCost: 1900,
-    marketingCost: 700,
-  },
+};
+
+const LEGACY_MATCH_TO_SPEAR_SLUG: Record<string, string> = {
+  prod_pack_1_pro: "pack_hightech_5in1",
+  prod_pack_2_elite: "pack_sound_4in1",
+  prod_pack_3_ultra: "speaker_mic_bs232",
 };
 
 export function formatAttributionSourceLabel(source?: string | null): string {
@@ -191,6 +191,8 @@ function resolveProductForOrder(
     links: ProductMetaAdLink[];
   } | null = null;
 
+  const matchedSlug = matched.matchedProductId ? (LEGACY_MATCH_TO_SPEAR_SLUG[matched.matchedProductId] ?? null) : null;
+
   for (const prod of products) {
     const links = getProdLinks(prod);
     const matchingLink = links.find(linkMatches) ?? null;
@@ -198,16 +200,13 @@ function resolveProductForOrder(
       matchingLink ?? links.find((l) => l.isPrimary && l.enabled) ?? links.find((l) => l.enabled) ?? null;
 
     const nameMatchesProd = Boolean(
-      (matched.matchedProductId && prod.id === matched.matchedProductId) ||
+      (matchedSlug && prod.slug === matchedSlug) ||
         (matched.matchedSku && prod.sku && prod.sku.toLowerCase() === matched.matchedSku.toLowerCase()) ||
         (prod.title &&
           lowerName &&
           (lowerName.includes(prod.title.toLowerCase()) || prod.title.toLowerCase().includes(lowerName))) ||
         (prod.slug && lowerName.includes(prod.slug.toLowerCase())) ||
-        (prod.sku && lowerName.includes(prod.sku.toLowerCase())) ||
-        (matched.matchedProductId === "prod_pack_1_pro" && (prod.slug === "pack1" || prod.sku?.includes("P1"))) ||
-        (matched.matchedProductId === "prod_pack_2_elite" && (prod.slug === "pack2" || prod.sku?.includes("P2"))) ||
-        (matched.matchedProductId === "prod_pack_3_ultra" && (prod.slug === "pack3" || prod.sku?.includes("P3"))),
+        (prod.sku && lowerName.includes(prod.sku.toLowerCase())),
     );
 
     if (!matchingLink && !nameMatchesProd) continue;
@@ -220,9 +219,7 @@ function resolveProductForOrder(
 
   if (bestCandidate) {
     const { prod, matchingLink, primaryLink, links } = bestCandidate;
-    const fallbackDefaults = matched.matchedProductId
-      ? DEFAULT_PRODUCT_COSTS_FALLBACK[matched.matchedProductId]
-      : undefined;
+    const fallbackDefaults = matchedSlug ? DEFAULT_PRODUCT_COSTS_FALLBACK[matchedSlug] : undefined;
     const weightedCpa = computeWeightedProductCpa(links, 0);
     const cpaFromMatchedLink =
       matchingLink && Number(matchingLink.computedCpaDzd) > 0
@@ -247,7 +244,7 @@ function resolveProductForOrder(
     return {
       productId: prod.id,
       title: prod.title,
-      sku: prod.sku || fallbackDefaults?.sku || "ORVA-PROD",
+      sku: prod.sku || fallbackDefaults?.sku || "SPDZ-PROD",
       purchaseCostDzd: purchaseCost,
       marketingCostPerOrderDzd: marketingCost,
       linkedAdName: primaryLink?.enabled
@@ -258,11 +255,11 @@ function resolveProductForOrder(
     };
   }
 
-  // 2. Fallback to known pack mappings if catalog products aren't loaded yet
-  if (matched.matchedProductId && DEFAULT_PRODUCT_COSTS_FALLBACK[matched.matchedProductId]) {
-    const fb = DEFAULT_PRODUCT_COSTS_FALLBACK[matched.matchedProductId];
+  // 2. Fallback to known SPEAR DZ pack mappings if catalog products aren't loaded yet
+  if (matchedSlug && DEFAULT_PRODUCT_COSTS_FALLBACK[matchedSlug]) {
+    const fb = DEFAULT_PRODUCT_COSTS_FALLBACK[matchedSlug];
     return {
-      productId: matched.matchedProductId,
+      productId: matchedSlug,
       title: fb.title,
       sku: fb.sku,
       purchaseCostDzd: fb.purchaseCost,

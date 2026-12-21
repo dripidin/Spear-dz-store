@@ -178,20 +178,33 @@ async function executeSyncAllActiveOrders(requestedCourier?: string) {
 
           if (bridgePatch.storeStatusChanged && bridgePatch.status) {
             const nextStatusUpper = bridgePatch.status.toUpperCase();
-            const { error: statusUpdErr } = await applyOrEquals(
-              supabase.from("orders").update({ status: nextStatusUpper, updated_at: new Date().toISOString() }),
-              [
-                ["tracking_code", tracking],
-                ["redex_tracking_code", tracking],
-              ],
-            );
+            const syncNowIso = new Date().toISOString();
+            const existingDeliveredAt = (orderRow?.delivery_verified_at || orderRow?.delivered_at || null) as
+              | string
+              | null;
+            const deliveredAtIso =
+              nextStatusUpper === "DELIVERED" ? existingDeliveredAt || syncNowIso : existingDeliveredAt;
+            const updatePayload: Record<string, unknown> = { status: nextStatusUpper, updated_at: syncNowIso };
+            if (nextStatusUpper === "DELIVERED" && !existingDeliveredAt) {
+              updatePayload.delivery_verified_at = deliveredAtIso;
+            }
+            const { error: statusUpdErr } = await applyOrEquals(supabase.from("orders").update(updatePayload), [
+              ["tracking_code", tracking],
+              ["redex_tracking_code", tracking],
+            ]);
             if (!statusUpdErr) {
               updatedCount++;
               await notifyMetaCapiStatusChange({
                 orderId: orderRow?.order_id || orderRow?.order_number || orderRow?.id || tracking,
                 previousStatus: orderRow?.status,
                 nextStatus: nextStatusUpper,
+                occurredAt: deliveredAtIso,
                 statusSource: "courier_api",
+                orderSnapshot: orderRow
+                  ? deliveredAtIso
+                    ? { ...orderRow, delivery_verified_at: deliveredAtIso }
+                    : orderRow
+                  : undefined,
               });
             }
           }
@@ -381,7 +394,7 @@ async function updateOrvaOrderStatus(
   }
 
   const idPairs = buildOrderIdPairs(orderId);
-  const readQuery = applyOrEquals(supabase.from("orders").select("id, status, remarks"), idPairs);
+  const readQuery = applyOrEquals(supabase.from("orders").select("id, status, remarks, delivery_verified_at"), idPairs);
   const { data: existing, error: readErr } = await (typeof readQuery.limit === "function"
     ? readQuery.limit(1).maybeSingle()
     : readQuery.maybeSingle());
@@ -432,21 +445,24 @@ async function updateOrvaOrderStatus(
     return { success: false, error: `Order ${orderId} was not updated`, httpStatus: 409 };
   }
 
+  const nowIso = new Date().toISOString();
+  const existingDeliveredAt = (existing.delivery_verified_at || null) as string | null;
+  const deliveredAtIso = normalizedStatus === "DELIVERED" ? existingDeliveredAt || nowIso : existingDeliveredAt;
   await bestEffortPatchOrderExtra(
     supabase,
     { id: existing.id },
     {
       manual_status_override: true,
       status_source: "manual_override",
+      ...(normalizedStatus === "DELIVERED" && !existingDeliveredAt ? { delivery_verified_at: deliveredAtIso } : {}),
     },
   );
 
-  const nowIso = new Date().toISOString();
   await notifyMetaCapiStatusChange({
     orderId,
     previousStatus: existing.status,
     nextStatus: normalizedStatus,
-    occurredAt: nowIso,
+    occurredAt: deliveredAtIso || nowIso,
     statusSource: "admin",
   });
 

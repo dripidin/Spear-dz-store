@@ -500,7 +500,7 @@ export function CampaignProfitabilitySection({
             <TableHeader>
               <TableRow className="bg-muted/40">
                 <TableHead className="text-right">الحملة / المنتج المربوط</TableHead>
-                <TableHead className="text-center">الطلبات (Redex)</TableHead>
+                <TableHead className="text-center">الطلبات (المؤكدة / Redex)</TableHead>
                 <TableHead className="text-center">المسلّم / المرتجع</TableHead>
                 <TableHead className="text-center">نسبة التسليم</TableHead>
                 <TableHead className="text-right">الإيراد المحصّل</TableHead>
@@ -548,7 +548,9 @@ export function CampaignProfitabilitySection({
 
                     <TableCell className="text-center font-mono text-xs tabular-nums">
                       <span className="font-bold">{row.totalOrders}</span>
-                      <span className="block text-[10px] text-muted-foreground">{row.redexMatchedOrders} في Redex</span>
+                      <span className="block text-[10px] text-muted-foreground">
+                        {row.confirmedOrders} مؤكدة · {row.redexMatchedOrders} في Redex
+                      </span>
                     </TableCell>
 
                     <TableCell className="text-center font-mono text-xs tabular-nums">

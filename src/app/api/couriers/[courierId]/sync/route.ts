@@ -201,9 +201,17 @@ export async function POST(request: NextRequest, context: RouteContext) {
         courier_location_stage: bridgePatch.courier_location_stage,
         courier_last_synced_at: bridgePatch.courier_last_synced_at,
       };
+      const existingDeliveredAt = (matched.delivery_verified_at || matched.delivered_at || null) as string | null;
+      const deliveredAtIso =
+        bridgePatch.status?.toUpperCase() === "DELIVERED"
+          ? existingDeliveredAt || bridgePatch.courier_last_synced_at
+          : existingDeliveredAt;
       if (bridgePatch.status) {
         dbPatch.status = bridgePatch.status;
         dbPatch.status_source = bridgePatch.status_source;
+        if (bridgePatch.status.toUpperCase() === "DELIVERED" && !existingDeliveredAt) {
+          dbPatch.delivery_verified_at = deliveredAtIso;
+        }
       }
       if (bridgePatch.driver_name) dbPatch.driver_name = bridgePatch.driver_name;
       if (bridgePatch.driver_phone) dbPatch.driver_phone = bridgePatch.driver_phone;
@@ -238,7 +246,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
               orderId: matched.order_id || matched.order_number || matched.id,
               previousStatus,
               nextStatus: bridgePatch.status,
-              orderSnapshot: matched,
+              occurredAt: deliveredAtIso,
+              statusSource: bridgePatch.status_source ?? "courier_api",
+              orderSnapshot: deliveredAtIso ? { ...matched, delivery_verified_at: deliveredAtIso } : matched,
             });
           } catch (capiErr) {
             console.warn("[API /api/couriers/sync] Order lifecycle signal hook warning:", capiErr);

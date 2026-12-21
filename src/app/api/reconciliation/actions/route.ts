@@ -63,6 +63,7 @@ async function notifyMetaCapiTransition(params: {
   orderId: string;
   previousStatus?: string | null;
   nextStatus: string;
+  occurredAt?: string | null;
   statusSource?: string | null;
 }): Promise<void> {
   if (params.previousStatus && params.previousStatus.trim().toUpperCase() === params.nextStatus.trim().toUpperCase()) {
@@ -84,6 +85,7 @@ export async function runReconciliationActionsPost(
     orderId: string;
     previousStatus?: string | null;
     nextStatus: string;
+    occurredAt?: string | null;
     statusSource?: string | null;
   }) => {
     if (options?.skipAdSignals) return;
@@ -126,6 +128,8 @@ export async function runReconciliationActionsPost(
         const nextStatusUpper = (bridgePatch.nextStoreStatus || "shipped").toUpperCase();
         if (supabase && orderId) {
           const previousStatus = await fetchOrderPreviousStatus(supabase, orderId, item.storeOrderStatus);
+          const existingDeliveredAt = (item.deliveryVerifiedAt || item.delivery_verified_at || null) as string | null;
+          const deliveredAtIso = nextStatusUpper === "DELIVERED" ? existingDeliveredAt || nowIso : existingDeliveredAt;
           const updRes = await applyOrEquals(
             supabase.from("orders").update({ status: nextStatusUpper, updated_at: nowIso }),
             [
@@ -145,9 +149,18 @@ export async function runReconciliationActionsPost(
             driver_phone: item.driverPhone || undefined,
             financial_status: item.financialStatus || undefined,
             return_fee_dzd: item.returnFeeDzd || undefined,
+            ...(nextStatusUpper === "DELIVERED" && !existingDeliveredAt
+              ? { delivery_verified_at: deliveredAtIso }
+              : {}),
           });
           if (!updRes?.error) {
-            await emitAd({ orderId, previousStatus, nextStatus: nextStatusUpper, statusSource: "courier_excel" });
+            await emitAd({
+              orderId,
+              previousStatus,
+              nextStatus: nextStatusUpper,
+              occurredAt: deliveredAtIso,
+              statusSource: "courier_excel",
+            });
           }
         }
 
@@ -445,7 +458,12 @@ export async function runReconciliationActionsPost(
             ],
           );
           if (!updRes?.error) {
-            await emitAd({ orderId: storeOrderId, previousStatus, nextStatus: "PUSHED", statusSource: "reconciliation" });
+            await emitAd({
+              orderId: storeOrderId,
+              previousStatus,
+              nextStatus: "PUSHED",
+              statusSource: "reconciliation",
+            });
           }
         }
         if (parcel.success) successCount += 1;

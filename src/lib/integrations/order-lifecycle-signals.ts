@@ -42,7 +42,9 @@ function logMetaLifecycleOutcome(
       JSON.stringify({
         stage,
         orderNumber,
-        error: redactTokens(settled.reason instanceof Error ? settled.reason.message : String(settled.reason ?? "unknown")),
+        error: redactTokens(
+          settled.reason instanceof Error ? settled.reason.message : String(settled.reason ?? "unknown"),
+        ),
       }),
     );
     return;
@@ -205,14 +207,16 @@ export async function notifyOrderLifecycleStatusChange(
     if (isDatabaseConfigured() && (dbId || orderNumber)) {
       try {
         const db = getDatabaseClient() as any;
-        const patch = {
-          delivery_verified_at: effectiveDeliveredAtIso,
+        const patch: Record<string, unknown> = {
           is_spam: false,
           risk_score: 0,
           risk_level: "LOW",
           risk_decision: "ALLOW",
           updated_at: nowIso,
         };
+        if (!merged.delivery_verified_at && !merged.deliveryVerifiedAt) {
+          patch.delivery_verified_at = effectiveDeliveredAtIso;
+        }
         const upd = dbId
           ? await db.from("orders").update(patch).eq("id", dbId)
           : await db.from("orders").update(patch).eq("order_id", orderNumber);
@@ -239,7 +243,7 @@ export async function notifyOrderLifecycleStatusChange(
       ...merged,
       is_spam: false,
       isSpam: false,
-      ...(rawDeliveredAt != null ? { delivery_verified_at: effectiveDeliveredAtIso } : {}),
+      delivery_verified_at: merged.delivery_verified_at ?? merged.deliveryVerifiedAt ?? effectiveDeliveredAtIso,
     };
 
     await updateCustomerRiskReputation({
@@ -254,7 +258,7 @@ export async function notifyOrderLifecycleStatusChange(
       onOrderDeliveredMetaCapi(
         {
           orderId: orderNumber || input.orderId,
-          occurredAt: (rawDeliveredAt as string | Date | number | null | undefined) ?? null,
+          occurredAt: effectiveDeliveredAtIso,
           statusSource: input.statusSource,
           orderSnapshot: verifiedSnapshot,
         },
