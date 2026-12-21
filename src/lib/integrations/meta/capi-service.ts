@@ -19,10 +19,10 @@ import {
   applyOrEquals,
   getDatabaseClient,
   isDatabaseConfigured,
-  sanitizeOrIdentifier,
   type Json,
   type MetaConversionEvent,
   type MetaOutboxStatus,
+  sanitizeOrIdentifier,
 } from "@/lib/db";
 import { getStoredFallbackOrders } from "@/lib/orders-store";
 import { fallbackSettingsStore } from "@/lib/settings/settings-store";
@@ -95,7 +95,7 @@ export interface ServerMetaConfig {
   usdToDzdRate: number;
   enabled: boolean;
   capiEnabled: boolean;
-  sendOrderDelivered: boolean;
+  orderDeliveredEnabled: boolean;
   scope: "all" | "selected";
   pages: string[];
   isDemoMode: boolean;
@@ -575,7 +575,9 @@ export async function getServerMetaConfig(): Promise<ServerMetaConfig> {
       } else {
         tokenDecryptionStatus = "decrypt_failed";
       }
-      tokenDecryptionError = sanitizeErrorMessage(err instanceof Error ? err.message : "Meta CAPI token decrypt failed");
+      tokenDecryptionError = sanitizeErrorMessage(
+        err instanceof Error ? err.message : "Meta CAPI token decrypt failed",
+      );
     }
   }
 
@@ -669,9 +671,9 @@ export async function getServerMetaConfig(): Promise<ServerMetaConfig> {
 
   const explicitEnabled = parseExplicitBoolean(metaJson.enabled);
   const explicitCapiEnabled = parseExplicitBoolean(metaJson.capi_enabled);
-  const explicitSendOrderDelivered =
-    parseExplicitBoolean(metaJson.send_order_delivered) ?? parseExplicitBoolean(metaJson.order_delivered_enabled);
-  const sendOrderDelivered = explicitSendOrderDelivered === true;
+  const explicitOrderDeliveredEnabled =
+    parseExplicitBoolean(metaJson.order_delivered_enabled) ?? parseExplicitBoolean(metaJson.send_order_delivered);
+  const orderDeliveredEnabled = explicitOrderDeliveredEnabled !== false;
 
   const isUntouchedSeedMetaPlaceholder =
     !hasConfiguredDbRow &&
@@ -681,16 +683,12 @@ export async function getServerMetaConfig(): Promise<ServerMetaConfig> {
     metaJson.capi_enabled === false;
 
   const enabled = hasConfiguredDbRow
-    ? explicitEnabled !== undefined
-      ? explicitEnabled
-      : true
-    : explicitEnabled !== undefined
-      ? explicitEnabled
-      : fallbackSettingsStore.metaPixel.enabled !== false;
+    ? (explicitEnabled ?? true)
+    : (explicitEnabled ?? fallbackSettingsStore.metaPixel.enabled !== false);
 
   let capiEnabled: boolean;
   if (hasConfiguredDbRow) {
-    capiEnabled = explicitCapiEnabled !== undefined ? explicitCapiEnabled : true;
+    capiEnabled = explicitCapiEnabled ?? true;
   } else if (isUntouchedSeedMetaPlaceholder) {
     capiEnabled = fallbackSettingsStore.metaPixel.capiEnabled !== false;
   } else if (explicitCapiEnabled !== undefined) {
@@ -714,7 +712,7 @@ export async function getServerMetaConfig(): Promise<ServerMetaConfig> {
     usdToDzdRate,
     enabled,
     capiEnabled,
-    sendOrderDelivered,
+    orderDeliveredEnabled,
     scope,
     pages,
     isDemoMode: isServerDemoMode(),
@@ -781,9 +779,7 @@ export function resolvePurchaseEventTimeSeconds(
     parsedSec = Math.floor(candidateTimestamp.getTime() / 1000);
   } else if (typeof candidateTimestamp === "number" && Number.isFinite(candidateTimestamp) && candidateTimestamp > 0) {
     parsedSec =
-      candidateTimestamp > 1_000_000_000_000
-        ? Math.floor(candidateTimestamp / 1000)
-        : Math.floor(candidateTimestamp);
+      candidateTimestamp > 1_000_000_000_000 ? Math.floor(candidateTimestamp / 1000) : Math.floor(candidateTimestamp);
   } else if (typeof candidateTimestamp === "string" && candidateTimestamp.trim()) {
     const ms = Date.parse(candidateTimestamp);
     if (Number.isFinite(ms)) parsedSec = Math.floor(ms / 1000);
@@ -1303,11 +1299,7 @@ export async function onOrderCreatedMetaCapi(
     return { enqueued: false, skipped: true, reason: "demo_mode" };
   }
   const rawOrderRecord = orderInput as unknown as Record<string, unknown>;
-  if (
-    orderInput.isSpam === true ||
-    rawOrderRecord.is_spam === true ||
-    rawOrderRecord.is_spam === 1
-  ) {
+  if (orderInput.isSpam === true || rawOrderRecord.is_spam === true || rawOrderRecord.is_spam === 1) {
     return { enqueued: false, skipped: true, reason: "spam_quarantined", eventName: "Purchase" };
   }
   if (isTikTokLeadGenOrder(rawOrderRecord)) {
@@ -1339,10 +1331,7 @@ export async function onOrderCreatedMetaCapi(
   const createdTiming = resolvePurchaseEventTimeSeconds(orderInput.createdAt);
   if (createdTiming.eventTime <= 0) {
     const reason = createdTiming.reason ?? "missing_event_time";
-    console.warn(
-      "[Meta CAPI Purchase Skipped]",
-      JSON.stringify({ eventId, orderNumber, reason }),
-    );
+    console.warn("[Meta CAPI Purchase Skipped]", JSON.stringify({ eventId, orderNumber, reason }));
     return {
       enqueued: false,
       skipped: true,
@@ -1355,10 +1344,7 @@ export async function onOrderCreatedMetaCapi(
 
   const createdMs = parseOrderCreatedAtMs({ created_at: orderInput.createdAt });
   if (createdMs === null || createdMs < META_CAPI_CUTOVER_MS) {
-    console.warn(
-      "[Meta CAPI Purchase Skipped]",
-      JSON.stringify({ eventId, orderNumber, reason: "pre_cutover_order" }),
-    );
+    console.warn("[Meta CAPI Purchase Skipped]", JSON.stringify({ eventId, orderNumber, reason: "pre_cutover_order" }));
     return {
       enqueued: false,
       skipped: true,
@@ -1565,13 +1551,13 @@ export async function onOrderStatusChangedMetaCapi(
 
 /**
  * Enqueues and best-effort dispatches a verified actual delivery signal (`OrderDelivered`,
- * `delivered:<orderNumber>`) to Meta CAPI ONLY when:
- * 0. Explicitly enabled in `site_settings` (`integrations.meta.send_order_delivered = true`); OFF by default.
- * 1. The transition did not originate from an automated courier/reconciliation/webhook source.
+ * `delivered:<orderNumber>`) to Meta CAPI from ANY status source (including courier sync) when:
+ * 1. `capi_enabled` is not false and `integrations.meta.order_delivered_enabled` is not false (default ON).
  * 2. The order was created on or after `2026-12-20T13:30:00Z`.
  * 3. The order has a stored `client_user_agent`.
- * 4. An explicit valid occurrence timestamp is present (never defaults to `now()`).
- * Does NOT backfill `Purchase`.
+ * 4. Delivery timestamp is present, valid, and within the last 7 days (never defaults to `now()`).
+ * Includes `payment_method: "COD"`, `payment_status` from `orders.payment_status` (default `"UNPAID"`),
+ * and `value`/`currency` using the `site_settings` exchange rate. Never also emits `Purchase`.
  */
 export async function onOrderDeliveredMetaCapi(
   input: {
@@ -1590,7 +1576,7 @@ export async function onOrderDeliveredMetaCapi(
   if (!config.capiEnabled) {
     return { enqueued: false, skipped: true, reason: "capi_disabled" };
   }
-  if (!config.sendOrderDelivered) {
+  if (!config.orderDeliveredEnabled) {
     return { enqueued: false, skipped: true, reason: "order_delivered_disabled", eventName: "OrderDelivered" };
   }
   if (!config.pixelId) {
@@ -1608,14 +1594,6 @@ export async function onOrderDeliveredMetaCapi(
   }
 
   const eventId = `delivered:${orderNumber}`;
-  const effectiveSource = resolveEffectiveStatusSource(input.statusSource, order);
-  if (AUTOMATED_STATUS_SOURCES.has(effectiveSource)) {
-    console.warn(
-      "[Meta CAPI OrderDelivered Skipped]",
-      JSON.stringify({ eventId, orderNumber, reason: "non_human_status_source", statusSource: effectiveSource }),
-    );
-    return { enqueued: false, skipped: true, reason: "non_human_status_source", eventName: "OrderDelivered", eventId };
-  }
 
   if (!isOrderCreatedAtOrAfterCutover(order)) {
     console.warn(
@@ -1656,10 +1634,7 @@ export async function onOrderDeliveredMetaCapi(
   );
   if (deliveredTiming.eventTime <= 0) {
     const reason = deliveredTiming.reason ?? "missing_event_time";
-    console.warn(
-      "[Meta CAPI OrderDelivered Skipped]",
-      JSON.stringify({ eventId, orderNumber, reason }),
-    );
+    console.warn("[Meta CAPI OrderDelivered Skipped]", JSON.stringify({ eventId, orderNumber, reason }));
     return {
       enqueued: false,
       skipped: true,
@@ -1682,6 +1657,11 @@ export async function onOrderDeliveredMetaCapi(
     );
   }
 
+  const rawPaymentStatus = String(order.payment_status ?? order.paymentStatus ?? "UNPAID")
+    .trim()
+    .toUpperCase();
+  const paymentStatus = rawPaymentStatus || "UNPAID";
+
   return enqueueAndMaybeDispatch(
     {
       eventName: "OrderDelivered",
@@ -1698,6 +1678,8 @@ export async function onOrderDeliveredMetaCapi(
         ...(productName ? { content_name: String(productName) } : {}),
         content_type: "product",
         order_id: orderNumber,
+        payment_method: "COD",
+        payment_status: paymentStatus,
         is_fake_order: false,
         customer_verified: true,
         delivery_status: "delivered",

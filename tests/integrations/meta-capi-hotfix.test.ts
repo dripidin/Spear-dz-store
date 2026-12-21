@@ -1,7 +1,4 @@
-import assert from "node:assert/strict";
-import crypto from "node:crypto";
-
-import { trackMetaPurchase } from "../../src/lib/analytics/meta-pixel";
+import { passesInitiateCheckoutHumanGate, trackMetaPurchase } from "../../src/lib/analytics/meta-pixel";
 import { __testResetDatabaseInstance, __testSetDatabaseClient } from "../../src/lib/db";
 import {
   encryptMetaToken,
@@ -15,6 +12,8 @@ import {
 import { notifyOrderLifecycleStatusChange } from "../../src/lib/integrations/order-lifecycle-signals";
 import { mutateOrderRiskDisposition } from "../../src/lib/risk/spams-service";
 import { fallbackSettingsStore } from "../../src/lib/settings/settings-store";
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
 
 interface MockState {
   siteSettingsRow: Record<string, unknown> | null;
@@ -39,8 +38,7 @@ function createMockDb(state: MockState) {
         if (op === "update" && payload) {
           for (const row of Object.values(state.orders)) {
             const matchedEq =
-              eqFilters.length > 0 &&
-              eqFilters.every(([col, val]) => String(row[col] ?? "") === String(val));
+              eqFilters.length > 0 && eqFilters.every(([col, val]) => String(row[col] ?? "") === String(val));
             if (matchedEq) {
               Object.assign(row, payload);
               return { data: row, error: null };
@@ -50,11 +48,9 @@ function createMockDb(state: MockState) {
         }
         for (const row of Object.values(state.orders)) {
           const matchedOr =
-            orPairs.length > 0 &&
-            orPairs.some(([col, val]) => val != null && String(row[col] ?? "") === String(val));
+            orPairs.length > 0 && orPairs.some(([col, val]) => val != null && String(row[col] ?? "") === String(val));
           const matchedEq =
-            eqFilters.length > 0 &&
-            eqFilters.every(([col, val]) => String(row[col] ?? "") === String(val));
+            eqFilters.length > 0 && eqFilters.every(([col, val]) => String(row[col] ?? "") === String(val));
           if (matchedOr || matchedEq) {
             return { data: row, error: null };
           }
@@ -194,8 +190,8 @@ async function runTests() {
     };
     let cfg = await getServerMetaConfig();
     verify(
-      cfg.capiEnabled === false && cfg.enabled === true && cfg.sendOrderDelivered === false,
-      "Configured row with capi_enabled:false always wins; sendOrderDelivered defaults to false",
+      cfg.capiEnabled === false && cfg.enabled === true && cfg.orderDeliveredEnabled === true,
+      "Configured row with capi_enabled:false always wins; orderDeliveredEnabled defaults to true",
     );
 
     state.siteSettingsRow = {
@@ -217,7 +213,10 @@ async function runTests() {
       integrations: { meta: { pixel_id: testPixelId, enabled: false, capi_enabled: true } },
     };
     cfg = await getServerMetaConfig();
-    verify(cfg.enabled === false && cfg.capiEnabled === true, "Configured row with enabled:false always wins over seed default");
+    verify(
+      cfg.enabled === false && cfg.capiEnabled === true,
+      "Configured row with enabled:false always wins over seed default",
+    );
 
     // Truly untouched seed placeholder (no pixel_id / token in row columns or JSONB)
     state.siteSettingsRow = {
@@ -249,9 +248,13 @@ async function runTests() {
     const tUndef = resolvePurchaseEventTimeSeconds(undefined);
     const tEmpty = resolvePurchaseEventTimeSeconds("");
     verify(
-      tNull.eventTime === 0 && tNull.stale === true && tNull.reason === "missing_event_time" &&
-        tUndef.eventTime === 0 && tUndef.reason === "missing_event_time" &&
-        tEmpty.eventTime === 0 && tEmpty.reason === "missing_event_time",
+      tNull.eventTime === 0 &&
+        tNull.stale === true &&
+        tNull.reason === "missing_event_time" &&
+        tUndef.eventTime === 0 &&
+        tUndef.reason === "missing_event_time" &&
+        tEmpty.eventTime === 0 &&
+        tEmpty.reason === "missing_event_time",
       "resolvePurchaseEventTimeSeconds never defaults to now() on missing timestamps",
     );
 
@@ -299,7 +302,9 @@ async function runTests() {
       contentName: "Pack 1",
       subtotalDzd: 2800,
     });
-    const serverPayloadData = ((state.graphCalls[callsBeforeNewOrder]?.body?.data ?? []) as Array<Record<string, unknown>>)[0];
+    const serverPayloadData = (
+      (state.graphCalls[callsBeforeNewOrder]?.body?.data ?? []) as Array<Record<string, unknown>>
+    )[0];
     const browserCall = fbqCalls[0];
     verify(
       serverPurchase.enqueued === true &&
@@ -318,11 +323,12 @@ async function runTests() {
       "New real order fires exactly ONE Purchase on server & browser with matching event_id purchase:<orderNumber> and rate 280",
     );
 
-    // ── 4. Confirm / Push / Ship / Deliver / Return -> ZERO Meta events ───────
+    // ── 4. Confirm / Push / Ship / Return -> ZERO Meta events ────────────────
     state.orders["ORD-REAL-100"] = {
       id: crypto.randomUUID(),
       order_id: "ORD-REAL-100",
       status: "PENDING",
+      payment_status: "UNPAID",
       created_at: postCutoverCreatedAt,
       customer_phone: "0550112233",
       customer_name: "Real Buyer",
@@ -341,8 +347,6 @@ async function runTests() {
       ["PENDING", "CONFIRMED", "confirmation_staff"],
       ["CONFIRMED", "PUSHED", "admin"],
       ["PUSHED", "SHIPPED", "courier_api"],
-      ["SHIPPED", "DELIVERED", "admin"],
-      ["SHIPPED", "DELIVERED", "courier_api"],
       ["SHIPPED", "RETURNED", "courier_api"],
     ];
 
@@ -370,17 +374,9 @@ async function runTests() {
       assert.equal(directStatus.skipped, true);
     }
 
-    const defaultDelivRes = await onOrderDeliveredMetaCapi(
-      { orderId: "ORD-REAL-100", statusSource: "admin", occurredAt: recentIso },
-      { fetchImpl: mockFetch },
-    );
-
     verify(
-      defaultDelivRes.skipped === true &&
-        defaultDelivRes.reason === "order_delivered_disabled" &&
-        state.graphCalls.length === callsBeforeStatusChanges &&
-        state.outboxRows.length === outboxBeforeStatusChanges,
-      "Confirm / push / ship / deliver / return emit ZERO Meta events (OrderDelivered off by default)",
+      state.graphCalls.length === callsBeforeStatusChanges && state.outboxRows.length === outboxBeforeStatusChanges,
+      "Confirm / push / ship / return emit ZERO Meta events",
     );
 
     // ── 5. Spam-quarantined order -> ZERO Meta events ─────────────────────────
@@ -433,7 +429,9 @@ async function runTests() {
       actor: "admin:test",
       metaOptions: { fetchImpl: mockFetch },
     });
-    const rescuePayload = ((state.graphCalls[callsBeforeRescue]?.body?.data ?? []) as Array<Record<string, unknown>>)[0];
+    const rescuePayload = (
+      (state.graphCalls[callsBeforeRescue]?.body?.data ?? []) as Array<Record<string, unknown>>
+    )[0];
     verify(
       rescueRes.found === true &&
         rescueRes.isSpam === false &&
@@ -498,7 +496,78 @@ async function runTests() {
       "Pre-cutover orders, missing timestamps, and SPEAR-CONFIRM send ZERO events",
     );
 
-    // ── 8. OrderDelivered fires ONLY when explicitly enabled in site_settings ─
+    // ── 8. OrderDelivered ON by default (any source incl. courier sync) ───────
+    const outboxBeforeDeliv = state.outboxRows.length;
+    const callsBeforeDeliv = state.graphCalls.length;
+    const courierDelivRes = await onOrderDeliveredMetaCapi(
+      { orderId: "ORD-REAL-100", statusSource: "courier_api", occurredAt: recentIso },
+      { fetchImpl: mockFetch },
+    );
+    const addedDeliv = state.outboxRows.slice(outboxBeforeDeliv);
+    const delivPayload = ((state.graphCalls[callsBeforeDeliv]?.body?.data ?? []) as Array<Record<string, unknown>>)[0];
+    const delivCustom = (delivPayload?.custom_data ?? {}) as Record<string, unknown>;
+    verify(
+      courierDelivRes.enqueued === true &&
+        courierDelivRes.status === "SENT" &&
+        addedDeliv.length === 1 &&
+        addedDeliv[0].event_name === "OrderDelivered" &&
+        addedDeliv[0].event_id === "delivered:ORD-REAL-100" &&
+        delivCustom.payment_method === "COD" &&
+        delivCustom.payment_status === "UNPAID" &&
+        delivCustom.currency === "USD" &&
+        delivCustom.value === 10,
+      "Delivered new order (courier sync included) emits ONE OrderDelivered with payment_method=COD, payment_status=UNPAID, rate=280, and NO Purchase",
+    );
+
+    // Repeat sync -> 0 duplicate Graph calls
+    const callsBeforeRepeat = state.graphCalls.length;
+    const repeatDelivRes = await onOrderDeliveredMetaCapi(
+      { orderId: "ORD-REAL-100", statusSource: "courier_api", occurredAt: recentIso },
+      { fetchImpl: mockFetch },
+    );
+    verify(
+      repeatDelivRes.duplicate === true && state.graphCalls.length === callsBeforeRepeat,
+      "Repeat DELIVERED sync emits ZERO duplicate events",
+    );
+
+    // Restored pre-cutover order -> 0 events
+    state.orders["ORD-PRE-DELIV"] = {
+      ...state.orders["ORD-REAL-100"],
+      id: crypto.randomUUID(),
+      order_id: "ORD-PRE-DELIV",
+      created_at: preCutoverCreatedAt,
+    };
+    const callsBeforePreDeliv = state.graphCalls.length;
+    const preDelivRes = await onOrderDeliveredMetaCapi(
+      { orderId: "ORD-PRE-DELIV", statusSource: "courier_api", occurredAt: recentIso },
+      { fetchImpl: mockFetch },
+    );
+    verify(
+      preDelivRes.skipped === true &&
+        preDelivRes.reason === "pre_cutover_order" &&
+        state.graphCalls.length === callsBeforePreDeliv,
+      "Restored pre-cutover delivered order emits ZERO OrderDelivered events",
+    );
+
+    // Delivery older than 7 days -> 0 Graph calls (marked stale)
+    const oldDeliveryIso = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString();
+    state.orders["ORD-OLD-DELIV"] = {
+      ...state.orders["ORD-REAL-100"],
+      id: crypto.randomUUID(),
+      order_id: "ORD-OLD-DELIV",
+      created_at: postCutoverCreatedAt,
+    };
+    const callsBeforeOldDeliv = state.graphCalls.length;
+    const oldDelivRes = await onOrderDeliveredMetaCapi(
+      { orderId: "ORD-OLD-DELIV", statusSource: "courier_api", occurredAt: oldDeliveryIso },
+      { fetchImpl: mockFetch },
+    );
+    verify(
+      oldDelivRes.skipped === true && oldDelivRes.stale === true && state.graphCalls.length === callsBeforeOldDeliv,
+      "Delivery older than 7 days emits ZERO Graph calls",
+    );
+
+    // Setting order_delivered_enabled:false -> 0 events
     state.siteSettingsRow = {
       id: 1,
       meta_pixel_id: testPixelId,
@@ -509,29 +578,82 @@ async function runTests() {
           pixel_id: testPixelId,
           enabled: true,
           capi_enabled: true,
-          send_order_delivered: true,
+          order_delivered_enabled: false,
           usd_to_dzd_rate: 280,
         },
       },
     };
-    const courierDelivWhenEnabled = await onOrderDeliveredMetaCapi(
-      { orderId: "ORD-REAL-100", statusSource: "courier_api", occurredAt: recentIso },
+    state.orders["ORD-DELIV-OFF"] = {
+      ...state.orders["ORD-REAL-100"],
+      id: crypto.randomUUID(),
+      order_id: "ORD-DELIV-OFF",
+    };
+    const callsBeforeOff = state.graphCalls.length;
+    const offRes = await onOrderDeliveredMetaCapi(
+      { orderId: "ORD-DELIV-OFF", statusSource: "admin", occurredAt: recentIso },
       { fetchImpl: mockFetch },
     );
-    const outboxBeforeHumanDeliv = state.outboxRows.length;
-    const humanDelivWhenEnabled = await onOrderDeliveredMetaCapi(
-      { orderId: "ORD-REAL-100", statusSource: "admin", occurredAt: recentIso },
-      { fetchImpl: mockFetch },
-    );
-    const addedForDeliv = state.outboxRows.slice(outboxBeforeHumanDeliv);
     verify(
-      courierDelivWhenEnabled.skipped === true &&
-        courierDelivWhenEnabled.reason === "non_human_status_source" &&
-        humanDelivWhenEnabled.enqueued === true &&
-        humanDelivWhenEnabled.status === "SENT" &&
-        addedForDeliv.length === 1 &&
-        addedForDeliv[0].event_name === "OrderDelivered",
-      "When explicitly enabled via send_order_delivered:true, human post-cutover DELIVERED with UA emits OrderDelivered only (no Purchase backfill; courier still blocked)",
+      offRes.skipped === true &&
+        offRes.reason === "order_delivered_disabled" &&
+        state.graphCalls.length === callsBeforeOff,
+      "order_delivered_enabled:false skips OrderDelivered completely",
+    );
+
+    // ── 9. InitiateCheckout human-signal gate (pass & fail cases) ─────────────
+    verify(
+      passesInitiateCheckoutHumanGate({
+        honeypot: "",
+        userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15",
+        webdriver: false,
+        keystrokeCount: 1,
+        pointerOrScrollCount: 1,
+        pageDwellMs: 2500,
+      }).allowed === true,
+      "InitiateCheckout human gate PASSES for genuine user interaction after min dwell",
+    );
+    verify(
+      passesInitiateCheckoutHumanGate({
+        honeypot: "http://spam.example",
+        userAgent: "Mozilla/5.0",
+        webdriver: false,
+        keystrokeCount: 5,
+        pointerOrScrollCount: 3,
+        pageDwellMs: 5000,
+      }).reason === "honeypot_filled" &&
+        passesInitiateCheckoutHumanGate({
+          honeypot: "",
+          userAgent: "Mozilla/5.0 HeadlessChrome/120.0.0.0",
+          webdriver: false,
+          keystrokeCount: 5,
+          pointerOrScrollCount: 3,
+          pageDwellMs: 5000,
+        }).reason === "headless_user_agent" &&
+        passesInitiateCheckoutHumanGate({
+          honeypot: "",
+          userAgent: "Mozilla/5.0",
+          webdriver: true,
+          keystrokeCount: 5,
+          pointerOrScrollCount: 3,
+          pageDwellMs: 5000,
+        }).reason === "headless_user_agent" &&
+        passesInitiateCheckoutHumanGate({
+          honeypot: "",
+          userAgent: "Mozilla/5.0",
+          webdriver: false,
+          keystrokeCount: 0,
+          pointerOrScrollCount: 0,
+          pageDwellMs: 5000,
+        }).reason === "no_real_interaction" &&
+        passesInitiateCheckoutHumanGate({
+          honeypot: "",
+          userAgent: "Mozilla/5.0",
+          webdriver: false,
+          keystrokeCount: 2,
+          pointerOrScrollCount: 1,
+          pageDwellMs: 400,
+        }).reason === "min_dwell_not_met",
+      "InitiateCheckout human gate FAILS on honeypot, headless UA, webdriver, zero interaction, and insufficient dwell",
     );
 
     console.log(`\nPASS: ${passed}/${passed} Meta CAPI business-rule checks succeeded.`);

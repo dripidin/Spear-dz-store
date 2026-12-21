@@ -229,6 +229,60 @@ export function trackMetaViewContent(params: {
   });
 }
 
+export const INITIATE_CHECKOUT_MIN_DWELL_MS = 1_500;
+export const HEADLESS_USER_AGENT_REGEX =
+  /headlesschrome|headless|phantomjs|playwright|puppeteer|selenium|webdriver|slimerjs|crawl|spider|\bbot\b/i;
+
+export interface InitiateCheckoutGateInput {
+  honeypot?: string | null;
+  userAgent?: string | null;
+  webdriver?: boolean | null;
+  keystrokeCount?: number;
+  pointerOrScrollCount?: number;
+  pageDwellMs?: number;
+  minDwellMs?: number;
+}
+
+/**
+ * Reuses existing storefront anti-spam signals (honeypot, user agent / webdriver,
+ * real interaction events, and minimum dwell time on page) to gate browser `InitiateCheckout`.
+ */
+export function passesInitiateCheckoutHumanGate(input: InitiateCheckoutGateInput): {
+  allowed: boolean;
+  reason?: "honeypot_filled" | "headless_user_agent" | "no_real_interaction" | "min_dwell_not_met";
+} {
+  if (typeof input.honeypot === "string" && input.honeypot.trim().length > 0) {
+    return { allowed: false, reason: "honeypot_filled" };
+  }
+  const ua =
+    input.userAgent !== undefined
+      ? String(input.userAgent ?? "")
+      : typeof navigator !== "undefined"
+        ? navigator.userAgent || ""
+        : "";
+  if (HEADLESS_USER_AGENT_REGEX.test(ua)) {
+    return { allowed: false, reason: "headless_user_agent" };
+  }
+  const isWebdriver =
+    input.webdriver !== undefined
+      ? Boolean(input.webdriver)
+      : typeof navigator !== "undefined" && Boolean((navigator as { webdriver?: boolean }).webdriver);
+  if (isWebdriver) {
+    return { allowed: false, reason: "headless_user_agent" };
+  }
+  const interactions =
+    Math.max(0, Number(input.keystrokeCount ?? 0)) + Math.max(0, Number(input.pointerOrScrollCount ?? 0));
+  if (interactions < 1) {
+    return { allowed: false, reason: "no_real_interaction" };
+  }
+  const minDwell = Math.max(0, Number(input.minDwellMs ?? INITIATE_CHECKOUT_MIN_DWELL_MS));
+  const dwell = Math.max(0, Number(input.pageDwellMs ?? 0));
+  if (dwell < minDwell) {
+    return { allowed: false, reason: "min_dwell_not_met" };
+  }
+  return { allowed: true };
+}
+
 export function trackMetaInitiateCheckout(params: {
   contentId: string;
   contentName: string;

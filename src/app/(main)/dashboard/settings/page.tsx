@@ -11,8 +11,8 @@ export const metadata: Metadata = {
 
 export default function Page() {
   return (
-    <div className="flex flex-col gap-6" dir="rtl">
-      <header className="border-b pb-4">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 md:px-6" dir="rtl">
+      <header className="pb-2">
         <h1 className="font-semibold text-2xl tracking-tight">الإعدادات</h1>
       </header>
 

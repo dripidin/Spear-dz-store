@@ -64,6 +64,7 @@ export async function GET(request: NextRequest) {
       testEventCode: config.testEventCode,
       hasTestEventCode: Boolean(config.testEventCode),
       capiEnabled: config.capiEnabled,
+      orderDeliveredEnabled: config.orderDeliveredEnabled,
       isDemoMode: config.isDemoMode,
     },
     outboxHealth,

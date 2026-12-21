@@ -107,6 +107,7 @@ interface PublicSettingsPayload {
     usdToDzdRate?: number;
     testEventCode?: string;
     capiEnabled?: boolean;
+    orderDeliveredEnabled?: boolean;
     tokenSource: string;
     scope: string;
     pages: string[];
@@ -290,6 +291,7 @@ export function SettingsIntegrations() {
   ];
   const [metaEnabled, setMetaEnabled] = React.useState<boolean>(true);
   const [metaCapiEnabled, setMetaCapiEnabled] = React.useState<boolean>(true);
+  const [metaOrderDeliveredEnabled, setMetaOrderDeliveredEnabled] = React.useState<boolean>(true);
   const [metaPixelId, setMetaPixelId] = React.useState<string>("");
   const [metaCapiToken, setMetaCapiToken] = React.useState<string>("");
   const [metaTestEventCode, setMetaTestEventCode] = React.useState<string>("");
@@ -400,6 +402,7 @@ export function SettingsIntegrations() {
     if (settings.metaPixel) {
       setMetaEnabled(Boolean(settings.metaPixel.enabled));
       setMetaCapiEnabled(settings.metaPixel.capiEnabled !== false);
+      setMetaOrderDeliveredEnabled(settings.metaPixel.orderDeliveredEnabled !== false);
       setMetaPixelId(settings.metaPixel.pixelId || "");
       setMetaTestEventCode(settings.metaPixel.testEventCode ?? "");
       setMetaUsdToDzdRate(
@@ -950,6 +953,7 @@ export function SettingsIntegrations() {
       const payload: Record<string, unknown> = {
         enabled: metaEnabled,
         capiEnabled: metaCapiEnabled,
+        orderDeliveredEnabled: metaOrderDeliveredEnabled,
         pixelId: metaPixelId.trim(),
         testEventCode: metaTestEventCode.trim(),
         usdToDzdRate: parsedRate,
@@ -1359,19 +1363,19 @@ export function SettingsIntegrations() {
           setActiveSection(value);
         }
       }}
-      className="grid grid-cols-1 gap-8 lg:grid-cols-[190px_minmax(0,1fr)] lg:items-start"
+      className="flex flex-col gap-8"
       dir="rtl"
     >
-      <nav aria-label="أقسام الإعدادات" className="lg:sticky lg:top-20">
+      <nav aria-label="أقسام الإعدادات">
         <TabsList
           variant="line"
-          className="flex h-auto w-full flex-row justify-start gap-1 overflow-x-auto bg-transparent p-0 lg:flex-col lg:items-stretch lg:overflow-visible"
+          className="flex h-auto w-full flex-row justify-start gap-2 overflow-x-auto border-0 bg-transparent p-0"
         >
           {navSections.map((section) => (
             <TabsTrigger
               key={section.id}
               value={section.id}
-              className="flex-none justify-start gap-2.5 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground after:hidden data-active:bg-muted data-active:text-foreground"
+              className="flex-none justify-start gap-2 rounded-none border-0 px-3 py-2 font-medium text-muted-foreground text-sm after:hidden data-active:bg-muted/60 data-active:text-foreground"
             >
               <span
                 className={`inline-block size-1.5 shrink-0 rounded-full ${
@@ -1392,6 +1396,8 @@ export function SettingsIntegrations() {
             onEnabledChange={setMetaEnabled}
             capiEnabled={metaCapiEnabled}
             onCapiEnabledChange={setMetaCapiEnabled}
+            orderDeliveredEnabled={metaOrderDeliveredEnabled}
+            onOrderDeliveredEnabledChange={setMetaOrderDeliveredEnabled}
             pixelId={metaPixelId}
             onPixelIdChange={setMetaPixelId}
             capiToken={metaCapiToken}

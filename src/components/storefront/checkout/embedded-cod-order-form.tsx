@@ -41,7 +41,7 @@ import {
   resolveCheckoutMetaIdentifiers,
 } from "@/lib/analytics/attribution-tracker";
 import { readTtpFromCookie, StorefrontBehaviorTracker } from "@/lib/analytics/behavioral-telemetry";
-import { trackMetaInitiateCheckout } from "@/lib/analytics/meta-pixel";
+import { passesInitiateCheckoutHumanGate, trackMetaInitiateCheckout } from "@/lib/analytics/meta-pixel";
 import { trackTikTokInitiateCheckout } from "@/lib/analytics/tiktok-pixel";
 import { CheckoutKeyLifecycle } from "@/lib/idempotency-lifecycle";
 
@@ -377,8 +377,16 @@ export function EmbeddedCodOrderForm({
   ]);
 
   const didFireInitiateCheckoutRef = useRef(false);
-  const fireInitiateCheckoutOnce = () => {
+  const fireInitiateCheckoutOnce = (overrideHoneypot?: string) => {
     if (didFireInitiateCheckoutRef.current) return;
+    const snap = getBehaviorTracker().snapshot();
+    const gate = passesInitiateCheckoutHumanGate({
+      honeypot: overrideHoneypot ?? honeypot,
+      keystrokeCount: snap.keystrokeCount,
+      pointerOrScrollCount: snap.pointerOrScrollCount,
+      pageDwellMs: snap.pageDwellMs,
+    });
+    if (!gate.allowed) return;
     didFireInitiateCheckoutRef.current = true;
     trackTikTokInitiateCheckout({
       contentId: effectivePackId,
@@ -669,11 +677,15 @@ export function EmbeddedCodOrderForm({
 
         <form
           onSubmit={handleSubmit}
-          onFocusCapture={() => {
-            getBehaviorTracker().recordFocus();
+          onFocusCapture={() => getBehaviorTracker().recordFocus()}
+          onPointerDownCapture={() => {
+            getBehaviorTracker().recordPointerOrScroll();
             fireInitiateCheckoutOnce();
           }}
-          onKeyDownCapture={() => getBehaviorTracker().recordKeystroke()}
+          onKeyDownCapture={() => {
+            getBehaviorTracker().recordKeystroke();
+            fireInitiateCheckoutOnce();
+          }}
           className="flex flex-col gap-4"
         >
           {/* Anti-spam Honeypot */}

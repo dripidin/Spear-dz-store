@@ -5,8 +5,9 @@
  * and background workers can read/write decrypted secrets without exposing Next-Action RPC endpoints.
  */
 
-import dns from "node:dns";
 import { cache } from "react";
+
+import dns from "node:dns";
 
 try {
   dns.setDefaultResultOrder("ipv4first");
@@ -290,6 +291,9 @@ export async function saveSettingsInternal(
     if (payload.metaPixel.capiEnabled !== undefined) {
       fallbackSettingsStore.metaPixel.capiEnabled = Boolean(payload.metaPixel.capiEnabled);
     }
+    if (payload.metaPixel.orderDeliveredEnabled !== undefined) {
+      fallbackSettingsStore.metaPixel.orderDeliveredEnabled = Boolean(payload.metaPixel.orderDeliveredEnabled);
+    }
     if (payload.metaPixel.scope !== undefined) {
       fallbackSettingsStore.metaPixel.scope = payload.metaPixel.scope;
     }
@@ -338,7 +342,11 @@ export async function saveSettingsInternal(
     if (hasIncomingSecret(payload.telegram.botToken)) {
       fallbackSettingsStore.telegram.botToken = payload.telegram.botToken.trim();
       telegramTokenExplicitlyCleared = false;
-    } else if (!fallbackSettingsStore.telegram.botToken && !telegramTokenExplicitlyCleared && process.env.TELEGRAM_BOT_TOKEN) {
+    } else if (
+      !fallbackSettingsStore.telegram.botToken &&
+      !telegramTokenExplicitlyCleared &&
+      process.env.TELEGRAM_BOT_TOKEN
+    ) {
       fallbackSettingsStore.telegram.botToken = process.env.TELEGRAM_BOT_TOKEN.trim();
     }
     if (payload.telegram.chatId !== undefined) {
@@ -584,6 +592,7 @@ export async function saveSettingsInternal(
           scope: fallbackSettingsStore.metaPixel.scope,
           pages: fallbackSettingsStore.metaPixel.pages,
           capi_enabled: fallbackSettingsStore.metaPixel.capiEnabled,
+          order_delivered_enabled: fallbackSettingsStore.metaPixel.orderDeliveredEnabled,
           test_event_code: fallbackSettingsStore.metaPixel.testEventCode,
           api_version: fallbackSettingsStore.metaPixel.apiVersion,
           usd_to_dzd_rate: fallbackSettingsStore.metaPixel.usdToDzdRate,
@@ -607,7 +616,8 @@ export async function saveSettingsInternal(
         const existingTgTokenRaw =
           (typeof currentRow?.telegram_bot_token === "string" && currentRow.telegram_bot_token) ||
           (typeof existingIntegrations.telegram?.bot_token === "string" ? existingIntegrations.telegram.bot_token : "");
-        const wasExplicitlyCleared = Boolean(existingIntegrations.telegram?.token_cleared) || telegramTokenExplicitlyCleared;
+        const wasExplicitlyCleared =
+          Boolean(existingIntegrations.telegram?.token_cleared) || telegramTokenExplicitlyCleared;
         const preservedBotToken = hasIncomingSecret(payload.telegram.botToken)
           ? fallbackSettingsStore.telegram.botToken
           : decryptSecret(existingTgTokenRaw) ||
@@ -1059,7 +1069,8 @@ export async function verifyTelegramBotConnectionInternal(
     });
     const data = await res.json().catch(() => null);
     if (res.ok && data?.ok && data?.result) {
-      botUsername = typeof data.result.username === "string" && data.result.username ? data.result.username : botUsername;
+      botUsername =
+        typeof data.result.username === "string" && data.result.username ? data.result.username : botUsername;
       botName = typeof data.result.first_name === "string" && data.result.first_name ? data.result.first_name : botName;
       return {
         authenticated: true,
@@ -1659,6 +1670,7 @@ export async function getAdminSettingsInternal(): Promise<AdminSettingsRecord> {
   fallbackSettingsStore.metaPixel.testEventCode = metaCfg.testEventCode;
   fallbackSettingsStore.metaPixel.enabled = metaCfg.enabled;
   fallbackSettingsStore.metaPixel.capiEnabled = metaCfg.capiEnabled;
+  fallbackSettingsStore.metaPixel.orderDeliveredEnabled = metaCfg.orderDeliveredEnabled;
   fallbackSettingsStore.metaPixel.scope = metaCfg.scope;
   fallbackSettingsStore.metaPixel.pages = metaCfg.pages;
   if (metaCfg.tokenSource === "encrypted_db") {
@@ -2062,6 +2074,9 @@ async function readPublicSettingsSnapshotUncached(
           snapshot.metaPixel.pixelId = sanitizeMetaPixelId(rawPixel);
           if (meta.enabled !== undefined) snapshot.metaPixel.enabled = Boolean(meta.enabled);
           if (meta.capi_enabled !== undefined) snapshot.metaPixel.capiEnabled = Boolean(meta.capi_enabled);
+          if (meta.order_delivered_enabled !== undefined) {
+            snapshot.metaPixel.orderDeliveredEnabled = Boolean(meta.order_delivered_enabled);
+          }
           if (meta.scope === "all" || meta.scope === "selected") snapshot.metaPixel.scope = meta.scope;
           if (Array.isArray(meta.pages)) snapshot.metaPixel.pages = sanitizePixelPages(meta.pages);
           snapshot.metaPixel.apiVersion = normalizeMetaApiVersion(
