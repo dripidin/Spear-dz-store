@@ -200,6 +200,8 @@ export function SpearCupertinoProductView({
             alt={pack.heroImageAlt || pack.nameAr}
             fill
             priority
+            fetchPriority="high"
+            quality={82}
             sizes="(max-width: 640px) 100vw, 576px"
             unoptimized={shouldUseUnoptimizedImage(activeImageSrc)}
             className="object-cover object-top"

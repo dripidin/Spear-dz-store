@@ -22,7 +22,7 @@ import {
   type StoreThemeTemplateId,
 } from "@/lib/settings/storefront-theme";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export async function generateMetadata(): Promise<Metadata> {
   let metaVerification = "";

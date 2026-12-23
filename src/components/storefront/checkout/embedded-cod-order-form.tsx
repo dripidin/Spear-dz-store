@@ -223,6 +223,8 @@ export function EmbeddedCodOrderForm({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const orderSubmittedRef = useRef(false);
+  const submittingLockRef = useRef(false);
+  const [isRedirecting, setIsRedirecting] = useState(false);
 
   // Lazy-loaded Communes per selected Wilaya (with module Map cache)
   const [availableCommunes, setAvailableCommunes] = useState<RawCommune[]>(() => wilayaCommunesCache.get(16) ?? []);
@@ -433,6 +435,7 @@ export function EmbeddedCodOrderForm({
   // Form Submit Handler
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (submittingLockRef.current || orderSubmittedRef.current || isPending || isRedirecting) return;
     setErrorMessage(null);
     setFieldErrors({});
 
@@ -526,11 +529,13 @@ export function EmbeddedCodOrderForm({
       attributionSource: attribution?.attributionSource ?? "direct",
     };
 
+    submittingLockRef.current = true;
     startTransition(async () => {
       try {
         const result = await submitCodOrderAction(submission);
         if (result.success && result.redirectUrl) {
           orderSubmittedRef.current = true;
+          setIsRedirecting(true);
           // Key lifecycle: clear used session key and rotate to a fresh key upon successful completion
           const nextKey = getKeyLifecycle().rotateKeyOnSuccess();
           setFormIdempotencyKey(nextKey);
@@ -574,12 +579,14 @@ export function EmbeddedCodOrderForm({
           }
           router.push(result.redirectUrl);
         } else {
+          submittingLockRef.current = false;
           setErrorMessage(result.error ?? "حدث خطأ أثناء معالجة الطلب، يرجى المحاولة مرة أخرى.");
           if (result.validationErrors) {
             setFieldErrors(result.validationErrors);
           }
         }
       } catch (err: unknown) {
+        submittingLockRef.current = false;
         const message = err instanceof Error ? err.message : undefined;
         setErrorMessage(message ?? "تعذر الاتصال بالخادم، يرجى التأكد من اتصالك بالإنترنت.");
       }
@@ -1183,11 +1190,11 @@ export function EmbeddedCodOrderForm({
 
           <button
             type="submit"
-            disabled={isPending}
-            aria-busy={isPending}
+            disabled={isPending || isRedirecting}
+            aria-busy={isPending || isRedirecting}
             className={`flex w-full min-w-0 cursor-pointer flex-wrap items-center justify-center gap-2 px-4 py-3.5 text-center font-black text-sm shadow-xl transition-all active:scale-[0.99] disabled:cursor-wait disabled:opacity-75 sm:gap-3 sm:px-6 sm:py-4 sm:text-lg ${fieldRadiusClass} ${contrast.submit} focus-visible:outline-2 focus-visible:outline-offset-2 ${contrast.submitFocus}`}
           >
-            {isPending ? (
+            {isPending || isRedirecting ? (
               <>
                 <Loader2 className="size-5 shrink-0 animate-spin" aria-hidden="true" />
                 <span>جاري تسجيل وتأكيد طلبيتك...</span>

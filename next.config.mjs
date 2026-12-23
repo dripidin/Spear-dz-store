@@ -19,9 +19,9 @@ export default function nextConfig(phase) {
     images: {
       unoptimized: false,
       formats: ["image/avif", "image/webp"],
-      remotePatterns: [
-        { protocol: "https", hostname: "tpngekdhrgfbgtsemtzu.supabase.co" },
-      ],
+      minimumCacheTTL: 2592000,
+      deviceSizes: [390, 640, 750, 828, 1080, 1200],
+      remotePatterns: [{ protocol: "https", hostname: "tpngekdhrgfbgtsemtzu.supabase.co" }],
     },
     trailingSlash: true,
     typescript: {

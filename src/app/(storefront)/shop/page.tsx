@@ -7,7 +7,7 @@ import { publicListActiveCategories } from "@/lib/categories/server";
 import { SPEAR_CANONICAL_ORIGIN } from "@/lib/seo/storefront-schema";
 import { getCachedPublicSettingsSnapshot } from "@/lib/settings/server";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "كل المنتجات | متجر سبير ديزاد SPEAR DZ",
@@ -67,7 +67,9 @@ export default async function ShopPage({ searchParams }: { searchParams?: Promis
                   <Icon className="size-5" />
                 </span>
                 <div>
-                  <div className={`font-bold text-sm ${isCupertino ? "text-[#1a1b1f]" : "text-slate-900"}`}>{title}</div>
+                  <div className={`font-bold text-sm ${isCupertino ? "text-[#1a1b1f]" : "text-slate-900"}`}>
+                    {title}
+                  </div>
                   <div className={`text-xs ${isCupertino ? "text-[#515f74]" : "text-slate-500"}`}>{text}</div>
                 </div>
               </div>
