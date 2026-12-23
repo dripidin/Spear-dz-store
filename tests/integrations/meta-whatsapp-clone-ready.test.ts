@@ -85,7 +85,7 @@ function runTests() {
     ...fallbackSettingsStore,
     metaPixel: {
       ...fallbackSettingsStore.metaPixel,
-      metaAppId: "61597768149783",
+      metaAppId: "1192130623273217",
       metaAdAccountId: "act_2632065703960297",
       metaAdsAccessToken: "EAAG_SECRET_ADS_TOKEN_NEVER_EXPOSED_IN_CLIENT_1234",
       connectedAdsAccountName: "EX 2",
@@ -96,7 +96,7 @@ function runTests() {
     clientSettings.metaPixel.hasMetaAdsToken === true &&
       !clientSettings.metaPixel.metaAdsAccessToken &&
       clientSettings.metaPixel.metaAdAccountId === "act_2632065703960297" &&
-      clientSettings.metaPixel.metaAppId === "61597768149783" &&
+      clientSettings.metaPixel.metaAppId === "1192130623273217" &&
       !JSON.stringify(clientSettings).includes("EAAG_SECRET_ADS_TOKEN"),
     "Client settings sanitizer masks Meta Ads token while exposing safe App/Ad Account metadata",
   );

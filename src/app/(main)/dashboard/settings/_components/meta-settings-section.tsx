@@ -1043,7 +1043,7 @@ export function MetaSettingsSection({
             <FieldContent className="min-w-0 flex-1">
               <FieldLabel htmlFor="meta-app-id">معرّف تطبيق Meta (App ID)</FieldLabel>
               <FieldDescription className="text-start">
-                معرّف التطبيق الموحّد للمتجر وربط الشركاء (افتراضي: 61597768149783).
+                معرّف التطبيق الموحّد للمتجر وربط الشركاء (افتراضي: 1192130623273217).
               </FieldDescription>
             </FieldContent>
             <div className="w-full shrink-0 md:w-80">
@@ -1051,7 +1051,7 @@ export function MetaSettingsSection({
                 id="meta-app-id"
                 type="text"
                 inputMode="numeric"
-                placeholder="61597768149783"
+                placeholder="1192130623273217"
                 value={metaAppId}
                 onChange={(e) => onMetaAppIdChange(e.target.value)}
                 className="w-full bg-background font-mono text-sm"

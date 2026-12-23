@@ -401,7 +401,7 @@ export function WhatsAppUpsellSettingsCard({
                 <div className="flex items-center gap-2 font-bold text-xs">
                   <ShieldCheck className="size-4 text-blue-600" aria-hidden="true" />
                   <span>
-                    ربط حساب WhatsApp Business بنقرة واحدة (تطبيق Meta #{oauthReadiness?.appId ?? "61597768149783"})
+                    ربط حساب WhatsApp Business بنقرة واحدة (تطبيق Meta #{oauthReadiness?.appId ?? "1192130623273217"})
                   </span>
                 </div>
                 {hasLinkedMetaAccount ? (

@@ -39,15 +39,20 @@ export interface MetaOAuthReadiness {
   missingEnvVars: string[];
 }
 
+export const DEFAULT_META_APP_ID = "1192130623273217";
+const LEGACY_SYSTEM_USER_ID_TYPO = "61597768149783";
+
 export async function getMetaOAuthReadiness(): Promise<MetaOAuthReadiness> {
   const settings = await getAdminSettingsInternal().catch(() => null);
-  const dbAppId = String(settings?.metaPixel?.metaAppId ?? "")
+  const rawDbAppId = String(settings?.metaPixel?.metaAppId ?? "")
     .replace(/[^\d]/g, "")
     .trim();
-  const envAppId = String(process.env.META_APP_ID ?? process.env.NEXT_PUBLIC_META_APP_ID ?? "")
+  const dbAppId = rawDbAppId && rawDbAppId !== LEGACY_SYSTEM_USER_ID_TYPO ? rawDbAppId : "";
+  const rawEnvAppId = String(process.env.META_APP_ID ?? process.env.NEXT_PUBLIC_META_APP_ID ?? "")
     .replace(/[^\d]/g, "")
     .trim();
-  const appId = dbAppId || envAppId;
+  const envAppId = rawEnvAppId && rawEnvAppId !== LEGACY_SYSTEM_USER_ID_TYPO ? rawEnvAppId : "";
+  const appId = dbAppId || envAppId || DEFAULT_META_APP_ID;
   const appSecret = String(process.env.META_APP_SECRET ?? "").trim();
 
   const missingEnvVars: string[] = [];
