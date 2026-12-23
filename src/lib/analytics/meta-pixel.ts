@@ -8,9 +8,9 @@ import { getOrCreateVisitorId, isValidFbclid } from "@/lib/analytics/attribution
 import { isDemoModeAllowed } from "@/lib/demo-environment";
 import {
   normalizeEmailForMeta,
+  normalizePhoneForMetaE164,
   normalizePostalCodeForMeta,
   resolveAlgeriaGeoForMeta,
-  toAsciiDigitsMeta,
   transliterateArabicToLatin,
 } from "@/lib/integrations/meta/algeria-geo-meta";
 import {
@@ -152,6 +152,23 @@ export function buildMetaPixelHeadScript(config: MetaPixelConfig): string {
     window._metaPixelId = pixelId;
     window.__orvaMetaUsdToDzdRate = ${rateJson};
     window.__orvaMetaLoadedIds = window.__orvaMetaLoadedIds || {};
+    var vidMatch = (document.cookie || '').match(/(?:^|;\\s*)_sdz_vid=([^;]+)/);
+    var vid = vidMatch && /^[a-zA-Z0-9_-]{12,64}$/.test(vidMatch[1].trim()) ? vidMatch[1].trim() : '';
+    if (!vid) {
+      if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+        vid = window.crypto.randomUUID().replace(/-/g, '');
+      } else {
+        vid = Date.now().toString(36) + Math.random().toString(36).slice(2, 18);
+      }
+      if (/^[a-zA-Z0-9_-]{12,64}$/.test(vid)) {
+        var sec = (window.location && window.location.protocol === 'https:') ? '; Secure' : '';
+        document.cookie = '_sdz_vid=' + vid + '; Path=/; Max-Age=7776000; SameSite=Lax' + sec;
+      } else {
+        vid = '';
+      }
+    }
+    var initMatched = { country: 'dz' };
+    if (vid) initMatched.external_id = vid;
     !function(f,b,e,v,n,t,s)
     {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
     n.callMethod.apply(n,arguments):n.queue.push(arguments)};
@@ -163,7 +180,11 @@ export function buildMetaPixelHeadScript(config: MetaPixelConfig): string {
     'https://connect.facebook.net/en_US/fbevents.js');
     if (!window.__orvaMetaLoadedIds[pixelId]) {
       window.__orvaMetaLoadedIds[pixelId] = true;
-      window.fbq('init', pixelId);
+      window.fbq('init', pixelId, initMatched);
+      if (vid) {
+        window.__orvaMetaVisitorAmApplied = window.__orvaMetaVisitorAmApplied || {};
+        window.__orvaMetaVisitorAmApplied[pixelId] = true;
+      }
     }
     window.fbq('trackSingle', pixelId, 'PageView');
     try { if (typeof CustomEvent === 'function') window.dispatchEvent(new CustomEvent('orva:meta-pixel-loaded')); } catch (err) {}
@@ -458,28 +479,6 @@ export interface MetaAdvancedMatchingInput {
   orderNumber?: string | null;
 }
 
-function normalizePhoneBrowserE164(raw?: string | null): string {
-  if (!raw) return "";
-  const digits = toAsciiDigitsMeta(String(raw)).replace(/\D/g, "");
-  if (!digits) return "";
-  let m = digits.match(/^002130([1-9]\d{8})$/);
-  if (m) return `213${m[1]}`;
-  m = digits.match(/^00213([1-9]\d{8})$/);
-  if (m) return `213${m[1]}`;
-  m = digits.match(/^2130([1-9]\d{8})$/);
-  if (m) return `213${m[1]}`;
-  m = digits.match(/^213([1-9]\d{8})$/);
-  if (m) return `213${m[1]}`;
-  m = digits.match(/^0([567]\d{8})$/);
-  if (m) return `213${m[1]}`;
-  m = digits.match(/^0([1-4]\d{8})$/);
-  if (m) return `213${m[1]}`;
-  m = digits.match(/^([567]\d{8})$/);
-  if (m) return `213${m[1]}`;
-  const stripped = digits.replace(/^00+/, "");
-  return stripped.length >= 6 ? stripped : "";
-}
-
 async function sha256BrowserHex(value: string): Promise<string | null> {
   if (!value || typeof globalThis.crypto === "undefined" || !globalThis.crypto.subtle) {
     return null;
@@ -507,7 +506,7 @@ export async function buildBrowserAdvancedMatchingPayload(
   };
 
   await setHashed("em", normalizeEmailForMeta(input.email));
-  await setHashed("ph", normalizePhoneBrowserE164(input.phone));
+  await setHashed("ph", normalizePhoneForMetaE164(input.phone));
 
   const nameTokens = String(input.fullName ?? "")
     .trim()
@@ -515,11 +514,13 @@ export async function buildBrowserAdvancedMatchingPayload(
     .split(" ")
     .filter(Boolean);
   if (nameTokens[0]) {
-    await setHashed("fn", transliterateArabicToLatin(nameTokens[0]) || nameTokens[0].toLowerCase());
+    const cleanToken0 = nameTokens[0].toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, "");
+    await setHashed("fn", transliterateArabicToLatin(nameTokens[0]) || cleanToken0);
   }
   if (nameTokens.length > 1) {
     const lnJoined = nameTokens.slice(1).join(" ");
-    await setHashed("ln", transliterateArabicToLatin(lnJoined) || lnJoined.toLowerCase());
+    const cleanLnJoined = lnJoined.toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, "");
+    await setHashed("ln", transliterateArabicToLatin(lnJoined) || cleanLnJoined);
   }
 
   const geo = resolveAlgeriaGeoForMeta({
@@ -536,9 +537,11 @@ export async function buildBrowserAdvancedMatchingPayload(
     (input.country ?? "dz").trim().toLowerCase() === "dz" ? "dz" : input.country?.trim().toLowerCase(),
   );
 
+  // Preserve exact case for `external_id` so Pixel matches Server CAPI `normalizeExternalIdForMeta()` verbatim.
   const extSource = (input.visitorId ?? input.orderNumber ?? "").trim();
   if (extSource) {
-    await setHashed("external_id", extSource);
+    const h = await sha256BrowserHex(extSource);
+    if (h) matched.external_id = h;
   }
   return matched;
 }

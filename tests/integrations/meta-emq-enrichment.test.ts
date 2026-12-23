@@ -3,7 +3,7 @@ import {
   readVisitorIdFromCookie,
   resolveCheckoutMetaIdentifiers,
 } from "../../src/lib/analytics/attribution-tracker";
-import { buildBrowserAdvancedMatchingPayload } from "../../src/lib/analytics/meta-pixel";
+import { buildBrowserAdvancedMatchingPayload, buildMetaPixelHeadScript } from "../../src/lib/analytics/meta-pixel";
 import {
   normalizeEmailForMeta,
   normalizePostalCodeForMeta,
@@ -129,6 +129,49 @@ async function runTests() {
       browserMatched.st === sha256Hex("biskra") &&
       browserMatched.external_id === sha256Hex(sampleVisitor),
     "Browser Advanced Matching SHA-256 hashes match Server CAPI identically",
+  );
+
+  // 4b. Uppercase orderNumber external_id preserves exact case between Browser & Server CAPI
+  const upperOrderMatched = await buildBrowserAdvancedMatchingPayload({
+    orderNumber: "PACK_HIGHTECH_5IN1-613402",
+    country: "dz",
+  });
+  const upperOrderServer = buildMetaUserData({
+    externalId: "PACK_HIGHTECH_5IN1-613402",
+    country: "dz",
+  });
+  verify(
+    upperOrderMatched.external_id === upperOrderServer.external_id?.[0] &&
+      upperOrderMatched.external_id === sha256Hex("PACK_HIGHTECH_5IN1-613402"),
+    "Uppercase orderNumber external_id produces identical SHA-256 digest on browser and server",
+  );
+
+  // 4c. Wilaya postal fallback works even when commune lookup misses communes.json
+  const wilayaFallbackGeo = resolveAlgeriaGeoForMeta({
+    wilayaCode: 7,
+    wilayaName: "بسكرة",
+    communeName: "بلدية غير موجودة",
+  });
+  verify(
+    Boolean(wilayaFallbackGeo.postalCode && /^\d{5}$/.test(wilayaFallbackGeo.postalCode)),
+    "resolveAlgeriaGeoForMeta provides 5-digit wilaya postalCode fallback when commune misses",
+  );
+
+  // 4d. Head script seeds _sdz_vid & country: 'dz' in fbq('init') before PageView
+  const headScript = buildMetaPixelHeadScript({
+    pixelId: "1865890014396791",
+    enabled: true,
+    scope: "all",
+    pages: [],
+    usdToDzdRate: 280,
+  });
+  verify(
+    headScript.includes("_sdz_vid=") &&
+      headScript.includes("initMatched = { country: 'dz' }") &&
+      headScript.includes("window.fbq('init', pixelId, initMatched)") &&
+      headScript.indexOf("window.fbq('init', pixelId, initMatched)") <
+        headScript.indexOf("window.fbq('trackSingle', pixelId, 'PageView')"),
+    "buildMetaPixelHeadScript initializes country + _sdz_vid external_id before firing initial PageView",
   );
 
   // 5. Persistent _sdz_vid visitor cookie lifecycle

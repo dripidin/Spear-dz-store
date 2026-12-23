@@ -1,6 +1,7 @@
 import {
   containsArabicScript,
   normalizeEmailForMeta,
+  normalizePhoneForMetaE164,
   normalizePostalCodeForMeta,
   resolveAlgeriaGeoForMeta,
   toAsciiDigitsMeta,
@@ -38,9 +39,7 @@ export type MetaFbcValidationReason =
   | "too_short"
   | "invalid_fbclid";
 
-export type MetaFbcValidationResult =
-  | { ok: true; value: string }
-  | { ok: false; reason: MetaFbcValidationReason };
+export type MetaFbcValidationResult = { ok: true; value: string } | { ok: false; reason: MetaFbcValidationReason };
 
 const PII_QUERY_PARAM_KEYS = new Set([
   "name",
@@ -132,40 +131,7 @@ export function sha256Hex(value: string): string {
   return crypto.createHash("sha256").update(value, "utf8").digest("hex");
 }
 
-/**
- * Normalizes phone numbers to Meta E.164 digits without leading `+` or `00`.
- * Algerian formats (`0550123456`, `+213 550 12 34 56`, `002130550123456`, etc.)
- * become `213` + 9 digits (e.g. `213550123456`).
- */
-export function normalizePhoneForMetaE164(raw?: string | null): string {
-  if (!raw) return "";
-  const digits = toAsciiDigits(String(raw)).replace(/\D/g, "");
-  if (!digits) return "";
-
-  let match = digits.match(/^002130([1-9]\d{8})$/);
-  if (match) return `213${match[1]}`;
-
-  match = digits.match(/^00213([1-9]\d{8})$/);
-  if (match) return `213${match[1]}`;
-
-  match = digits.match(/^2130([1-9]\d{8})$/);
-  if (match) return `213${match[1]}`;
-
-  match = digits.match(/^213([1-9]\d{8})$/);
-  if (match) return `213${match[1]}`;
-
-  match = digits.match(/^0([567]\d{8})$/);
-  if (match) return `213${match[1]}`;
-
-  match = digits.match(/^0([1-4]\d{8})$/);
-  if (match) return `213${match[1]}`;
-
-  match = digits.match(/^([567]\d{8})$/);
-  if (match) return `213${match[1]}`;
-
-  const stripped = digits.replace(/^00+/, "");
-  return stripped.length >= 6 ? stripped : "";
-}
+export { normalizePhoneForMetaE164 };
 
 /** Splits a full name into lowercase trimmed first token (`fn`) and remaining tokens (`ln`). */
 export function splitNameForMeta(fullName?: string | null): { fn: string; ln: string } {

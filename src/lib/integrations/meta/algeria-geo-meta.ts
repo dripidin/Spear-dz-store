@@ -121,6 +121,41 @@ export function toAsciiDigitsMeta(value: string): string {
     .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)));
 }
 
+/**
+ * Normalizes phone numbers to Meta E.164 digits without leading `+` or `00`.
+ * Algerian formats (`0550123456`, `+213 550 12 34 56`, `002130550123456`, etc.)
+ * become `213` + 9 digits (e.g. `213550123456`).
+ */
+export function normalizePhoneForMetaE164(raw?: string | null): string {
+  if (!raw) return "";
+  const digits = toAsciiDigitsMeta(String(raw)).replace(/\D/g, "");
+  if (!digits) return "";
+
+  let match = digits.match(/^002130([1-9]\d{8})$/);
+  if (match) return `213${match[1]}`;
+
+  match = digits.match(/^00213([1-9]\d{8})$/);
+  if (match) return `213${match[1]}`;
+
+  match = digits.match(/^2130([1-9]\d{8})$/);
+  if (match) return `213${match[1]}`;
+
+  match = digits.match(/^213([1-9]\d{8})$/);
+  if (match) return `213${match[1]}`;
+
+  match = digits.match(/^0([567]\d{8})$/);
+  if (match) return `213${match[1]}`;
+
+  match = digits.match(/^0([1-4]\d{8})$/);
+  if (match) return `213${match[1]}`;
+
+  match = digits.match(/^([567]\d{8})$/);
+  if (match) return `213${match[1]}`;
+
+  const stripped = digits.replace(/^00+/, "");
+  return stripped.length >= 6 ? stripped : "";
+}
+
 function normArKey(val: string): string {
   return val
     .replace(ARABIC_DIACRITICS_REGEX, "")
@@ -241,6 +276,17 @@ export function resolveAlgeriaGeoForMeta(input: {
       if (!postalCode && matched.postal_code) {
         postalCode = normalizePostalCodeForMeta(matched.postal_code) || undefined;
       }
+    }
+  }
+
+  if (!postalCode && code) {
+    const wilayaFallback = COMMUNES.find(
+      (c) => c.wilaya_code === code && c.postal_code && normalizePostalCodeForMeta(c.postal_code),
+    );
+    if (wilayaFallback?.postal_code) {
+      postalCode = normalizePostalCodeForMeta(wilayaFallback.postal_code) || undefined;
+    } else if (code >= 1 && code <= 58) {
+      postalCode = `${String(code).padStart(2, "0")}000`;
     }
   }
 
