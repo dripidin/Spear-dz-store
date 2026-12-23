@@ -4,7 +4,11 @@ import {
   sanitizeWhatsAppSettings,
 } from "../../src/lib/conversion/whatsapp-config";
 import { buildWhatsAppCloudMessagePayload } from "../../src/lib/conversion/whatsapp-suite";
-import { createSignedMetaOAuthState, verifySignedMetaOAuthState } from "../../src/lib/integrations/meta/oauth";
+import {
+  createSignedMetaOAuthState,
+  selectBestDiscoveredWhatsappAsset,
+  verifySignedMetaOAuthState,
+} from "../../src/lib/integrations/meta/oauth";
 import { fallbackSettingsStore, sanitizeSettingsForClient } from "../../src/lib/settings/settings-store";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -165,6 +169,38 @@ function runTests() {
       !oauthSrc.includes("assertSafeExternalHttpsUrl(endpoint)") &&
       !waSuiteSrc.includes("assertSafeExternalHttpsUrl(listEndpoint)"),
     "Meta OAuth & WhatsApp template Graph calls pass base origin+path (not ?query) to assertSafeExternalHttpsUrl",
+  );
+
+  // 8. WhatsApp asset discovery prefers verified production numbers over Meta Test Number (+1 555)
+  const pickedAsset = selectBestDiscoveredWhatsappAsset([
+    {
+      id: "biz-1",
+      name: "SPEAR DZ",
+      owned_whatsapp_business_accounts: {
+        data: [
+          {
+            id: "1199856382432652",
+            name: "Test WhatsApp Business Account",
+            phone_numbers: {
+              data: [{ id: "1580792525110676", display_phone_number: "+1 555-658-6107", verified_name: "Test Number" }],
+            },
+          },
+          {
+            id: "2200112233445566",
+            name: "SPEAR DZ Official",
+            phone_numbers: {
+              data: [{ id: "9988776655443322", display_phone_number: "+213 784 44 34 86", verified_name: "SPEAR DZ" }],
+            },
+          },
+        ],
+      },
+    },
+  ]);
+  verify(
+    pickedAsset.phoneNumberId === "9988776655443322" &&
+      pickedAsset.wabaId === "2200112233445566" &&
+      pickedAsset.displayPhoneNormalized === "213784443486",
+    "WhatsApp OAuth discovery prefers real production number (+213...) over Meta Test Number (+1 555...)",
   );
 
   console.log(`\nPASSED ALL ${passed} TESTS`);

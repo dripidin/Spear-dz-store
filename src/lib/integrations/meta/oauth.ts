@@ -168,6 +168,77 @@ interface DiscoveredWhatsappAssets {
   displayPhoneNormalized: string | null;
 }
 
+interface DiscoveredWhatsappBusinessPayload {
+  id?: string;
+  name?: string;
+  owned_whatsapp_business_accounts?: {
+    data?: Array<{
+      id?: string;
+      name?: string;
+      phone_numbers?: {
+        data?: Array<{ id?: string; display_phone_number?: string; verified_name?: string }>;
+      };
+    }>;
+  };
+}
+
+export function selectBestDiscoveredWhatsappAsset(
+  businesses: DiscoveredWhatsappBusinessPayload[] | undefined,
+): DiscoveredWhatsappAssets {
+  if (!Array.isArray(businesses) || businesses.length === 0) {
+    return { wabaId: "", phoneNumberId: "", accountName: "Meta WhatsApp Connected", displayPhoneNormalized: null };
+  }
+
+  const candidates: Array<{
+    asset: DiscoveredWhatsappAssets;
+    isTestNumber: boolean;
+  }> = [];
+  let fallbackWabaOnly: DiscoveredWhatsappAssets | null = null;
+
+  for (const biz of businesses) {
+    const wabas = biz.owned_whatsapp_business_accounts?.data ?? [];
+    for (const waba of wabas) {
+      const phones = waba.phone_numbers?.data ?? [];
+      for (const phone of phones) {
+        if (waba.id && phone?.id) {
+          const verifiedName = (phone.verified_name ?? "").trim();
+          const displayPhone = (phone.display_phone_number ?? "").trim();
+          const digitsOnly = displayPhone.replace(/[^\d]/g, "");
+          const isTestNumber =
+            digitsOnly.startsWith("1555") ||
+            verifiedName.toLowerCase() === "test number" ||
+            (waba.name ?? "").toLowerCase().includes("test whatsapp");
+          const displayLabel = [verifiedName || waba.name || biz.name, displayPhone].filter(Boolean).join(" · ");
+          candidates.push({
+            isTestNumber,
+            asset: {
+              wabaId: String(waba.id).replace(/[^\d]/g, ""),
+              phoneNumberId: String(phone.id).replace(/[^\d]/g, ""),
+              accountName: displayLabel || "WhatsApp Business",
+              displayPhoneNormalized: normalizeAlgerianPhoneForWhatsApp(displayPhone || null),
+            },
+          });
+        }
+      }
+      if (!fallbackWabaOnly && waba.id) {
+        fallbackWabaOnly = {
+          wabaId: String(waba.id).replace(/[^\d]/g, ""),
+          phoneNumberId: "",
+          accountName: waba.name || biz.name || "WhatsApp Business",
+          displayPhoneNormalized: null,
+        };
+      }
+    }
+  }
+
+  const productionCandidate = candidates.find((c) => !c.isTestNumber);
+  if (productionCandidate) return productionCandidate.asset;
+  if (candidates[0]) return candidates[0].asset;
+  if (fallbackWabaOnly) return fallbackWabaOnly;
+
+  return { wabaId: "", phoneNumberId: "", accountName: "Meta WhatsApp Connected", displayPhoneNormalized: null };
+}
+
 async function discoverWhatsappAssets(accessToken: string): Promise<DiscoveredWhatsappAssets> {
   const endpoint =
     "https://graph.facebook.com/v25.0/me/businesses?fields=id,name,owned_whatsapp_business_accounts{id,name,phone_numbers{id,display_phone_number,verified_name}}&limit=10";
@@ -178,47 +249,11 @@ async function discoverWhatsappAssets(accessToken: string): Promise<DiscoveredWh
     signal: AbortSignal.timeout(10_000),
   });
   const json = (await res.json().catch(() => null)) as {
-    data?: Array<{
-      id?: string;
-      name?: string;
-      owned_whatsapp_business_accounts?: {
-        data?: Array<{
-          id?: string;
-          name?: string;
-          phone_numbers?: {
-            data?: Array<{ id?: string; display_phone_number?: string; verified_name?: string }>;
-          };
-        }>;
-      };
-    }>;
+    data?: DiscoveredWhatsappBusinessPayload[];
   } | null;
 
   if (res.ok && Array.isArray(json?.data)) {
-    for (const biz of json.data) {
-      const wabas = biz.owned_whatsapp_business_accounts?.data ?? [];
-      for (const waba of wabas) {
-        const phone = waba.phone_numbers?.data?.[0];
-        if (waba.id && phone?.id) {
-          const displayLabel = [phone.verified_name || waba.name || biz.name, phone.display_phone_number]
-            .filter(Boolean)
-            .join(" · ");
-          return {
-            wabaId: String(waba.id).replace(/[^\d]/g, ""),
-            phoneNumberId: String(phone.id).replace(/[^\d]/g, ""),
-            accountName: displayLabel || "WhatsApp Business",
-            displayPhoneNormalized: normalizeAlgerianPhoneForWhatsApp(phone.display_phone_number ?? null),
-          };
-        }
-      }
-      if (wabas[0]?.id) {
-        return {
-          wabaId: String(wabas[0].id).replace(/[^\d]/g, ""),
-          phoneNumberId: "",
-          accountName: wabas[0].name || biz.name || "WhatsApp Business",
-          displayPhoneNormalized: null,
-        };
-      }
-    }
+    return selectBestDiscoveredWhatsappAsset(json.data);
   }
 
   return { wabaId: "", phoneNumberId: "", accountName: "Meta WhatsApp Connected", displayPhoneNormalized: null };
