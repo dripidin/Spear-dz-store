@@ -171,7 +171,7 @@ interface DiscoveredWhatsappAssets {
 async function discoverWhatsappAssets(accessToken: string): Promise<DiscoveredWhatsappAssets> {
   const endpoint =
     "https://graph.facebook.com/v25.0/me/businesses?fields=id,name,owned_whatsapp_business_accounts{id,name,phone_numbers{id,display_phone_number,verified_name}}&limit=10";
-  await assertSafeExternalHttpsUrl(endpoint);
+  await assertSafeExternalHttpsUrl("https://graph.facebook.com/v25.0/me/businesses");
 
   const res = await fetch(endpoint, {
     headers: { Authorization: `Bearer ${accessToken}` },
@@ -228,7 +228,7 @@ async function discoverPrimaryAdAccount(
   accessToken: string,
 ): Promise<{ adAccountId: string; accountName: string } | null> {
   const endpoint = "https://graph.facebook.com/v25.0/me/adaccounts?fields=id,name,account_status,currency&limit=10";
-  await assertSafeExternalHttpsUrl(endpoint);
+  await assertSafeExternalHttpsUrl("https://graph.facebook.com/v25.0/me/adaccounts");
 
   const res = await fetch(endpoint, {
     headers: { Authorization: `Bearer ${accessToken}` },
@@ -270,7 +270,7 @@ export async function completeMetaOAuthExchange(params: {
   tokenUrl.searchParams.set("client_secret", appSecret);
   tokenUrl.searchParams.set("redirect_uri", params.redirectUri);
   tokenUrl.searchParams.set("code", params.code);
-  await assertSafeExternalHttpsUrl(tokenUrl.toString());
+  await assertSafeExternalHttpsUrl(`${tokenUrl.origin}${tokenUrl.pathname}`);
 
   let tokenRes: Response;
   try {

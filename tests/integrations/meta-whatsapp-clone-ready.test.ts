@@ -157,6 +157,16 @@ function runTests() {
     "WhatsApp dispatch route guards UUID filter so string order numbers like PACK_HIGHTECH_5IN1-* resolve cleanly",
   );
 
+  // 7. SSRF URL guard in Meta OAuth & WhatsApp template check never passes query strings (?)
+  const oauthSrc = fs.readFileSync(path.join(process.cwd(), "src/lib/integrations/meta/oauth.ts"), "utf8");
+  const waSuiteSrc = fs.readFileSync(path.join(process.cwd(), "src/lib/conversion/whatsapp-suite.ts"), "utf8");
+  verify(
+    !oauthSrc.includes("assertSafeExternalHttpsUrl(tokenUrl.toString())") &&
+      !oauthSrc.includes("assertSafeExternalHttpsUrl(endpoint)") &&
+      !waSuiteSrc.includes("assertSafeExternalHttpsUrl(listEndpoint)"),
+    "Meta OAuth & WhatsApp template Graph calls pass base origin+path (not ?query) to assertSafeExternalHttpsUrl",
+  );
+
   console.log(`\nPASSED ALL ${passed} TESTS`);
 }
 

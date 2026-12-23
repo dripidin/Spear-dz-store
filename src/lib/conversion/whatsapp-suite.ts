@@ -183,7 +183,7 @@ export async function ensureOrderConfirmationTemplate(params: {
   }
 
   const listEndpoint = `https://graph.facebook.com/v25.0/${cleanWaba}/message_templates?name=${encodeURIComponent(templateName)}`;
-  await assertSafeExternalHttpsUrl(listEndpoint);
+  await assertSafeExternalHttpsUrl(`https://graph.facebook.com/v25.0/${cleanWaba}/message_templates`);
 
   try {
     const existingRes = await fetch(listEndpoint, {
