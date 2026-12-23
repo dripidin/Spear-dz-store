@@ -17,8 +17,10 @@ import {
   ALGERIA_69_WILAYAS,
   type CodOrderSubmission,
   calculateDeliveryTariff,
-  isValidAlgerianPhone,
+  inspectAlgerianPhone,
+  normalizeAlgerianPhone,
   setLiveTariffs,
+  toAsciiPhoneDigits,
 } from "@/lib/types/checkout";
 import { useDeliveryOffices } from "@/lib/use-delivery-offices";
 
@@ -451,11 +453,15 @@ export function EmbeddedCodOrderForm({
       errors.customerName = "يرجى كتابة الاسم واللقب بشكل صحيح (حرفين على الأقل).";
     }
 
-    if (!isValidAlgerianPhone(customerPhone)) {
-      errors.customerPhone = "يرجى إدخال رقم هاتف محمول جزائري صحيح (يبدأ بـ 05، 06 أو 07 ويتكون من 10 أرقام).";
+    const primaryPhoneCheck = inspectAlgerianPhone(customerPhone);
+    if (!primaryPhoneCheck.valid) {
+      errors.customerPhone =
+        primaryPhoneCheck.reason === "impossible_repeated_digits"
+          ? "هذا الرقم غير حقيقي (أرقام مكررة). يرجى كتابة رقم هاتفك الفعلي لنتصل بك للتأكيد."
+          : "يرجى إدخال رقم هاتف محمول جزائري صحيح (يبدأ بـ 05، 06 أو 07 ويتكون من 10 أرقام).";
     }
 
-    if (customerPhone2.trim() && !isValidAlgerianPhone(customerPhone2)) {
+    if (customerPhone2.trim() && !inspectAlgerianPhone(customerPhone2).valid) {
       errors.customerPhone2 = "رقم الهاتف الاحتياطي غير صحيح.";
     }
 
@@ -495,8 +501,8 @@ export function EmbeddedCodOrderForm({
 
     const submission: CodOrderSubmissionWithTelemetry = {
       customerName: customerName.trim(),
-      customerPhone: customerPhone.trim(),
-      customerPhone2: customerPhone2.trim() || undefined,
+      customerPhone: primaryPhoneCheck.normalized || customerPhone.trim(),
+      customerPhone2: customerPhone2.trim() ? normalizeAlgerianPhone(customerPhone2.trim()) : undefined,
       customerEmail: trimmedEmail,
       wilayaCode,
       wilayaName: currentWilaya.nameAr,
@@ -702,6 +708,16 @@ export function EmbeddedCodOrderForm({
 
         <form
           onSubmit={handleSubmit}
+          onKeyDown={(e) => {
+            if (
+              e.key === "Enter" &&
+              e.target instanceof HTMLElement &&
+              e.target.tagName === "INPUT" &&
+              e.target.getAttribute("type") !== "submit"
+            ) {
+              e.preventDefault();
+            }
+          }}
           onFocusCapture={() => getBehaviorTracker().recordFocus()}
           onPointerDownCapture={() => {
             getBehaviorTracker().recordPointerOrScroll();
@@ -777,21 +793,49 @@ export function EmbeddedCodOrderForm({
               <input
                 id={`${formId}-phone`}
                 type="tel"
+                inputMode="tel"
                 required
                 autoComplete="tel"
                 dir="ltr"
                 placeholder="05 / 06 / 07 XX XX XX XX"
                 value={customerPhone}
                 aria-invalid={Boolean(fieldErrors.customerPhone)}
-                aria-describedby={fieldErrors.customerPhone ? `${formId}-phone-error` : undefined}
+                aria-describedby={fieldErrors.customerPhone ? `${formId}-phone-error` : `${formId}-phone-hint`}
                 onPaste={() => getBehaviorTracker().recordPaste("phone")}
                 onChange={(e) => {
-                  getBehaviorTracker().recordPhoneValue(e.target.value);
-                  setCustomerPhone(e.target.value);
+                  const nextVal = toAsciiPhoneDigits(e.target.value);
+                  getBehaviorTracker().recordPhoneValue(nextVal);
+                  setCustomerPhone(nextVal);
                   setFieldErrors((prev) => ({ ...prev, customerPhone: "" }));
                 }}
                 className={`${inputClassName} text-right font-mono`}
               />
+              {(() => {
+                const phoneStatus = inspectAlgerianPhone(customerPhone);
+                if (!customerPhone.trim()) return null;
+                if (phoneStatus.valid) {
+                  return (
+                    <p
+                      id={`${formId}-phone-hint`}
+                      className={`text-[11px] font-medium ${monochrome ? contrast.body : "text-emerald-700"}`}
+                    >
+                      رقم صحيح (10 / 10 أرقام ✓)
+                    </p>
+                  );
+                }
+                if (phoneStatus.reason === "impossible_repeated_digits") {
+                  return (
+                    <p id={`${formId}-phone-hint`} className={`text-[11px] font-semibold ${contrast.fieldError}`}>
+                      الرقم يحتوي أرقاماً مكررة غير صحيحة
+                    </p>
+                  );
+                }
+                return (
+                  <p id={`${formId}-phone-hint`} className={`text-[11px] ${contrast.muted}`}>
+                    {phoneStatus.digitCount} / 10 أرقام (يبدأ بـ 05 أو 06 أو 07)
+                  </p>
+                );
+              })()}
               {fieldErrors.customerPhone && (
                 <p id={`${formId}-phone-error`} role="alert" className={`text-xs font-medium ${contrast.fieldError}`}>
                   {fieldErrors.customerPhone}
@@ -1121,8 +1165,11 @@ export function EmbeddedCodOrderForm({
             </div>
           ) : null}
 
-          {formCfg.showSummaryBox && !suppressPriceSummary && (
-            <div className={`mt-4 flex flex-col gap-3 rounded-2xl p-3.5 sm:p-5 ${contrast.summary}`}>
+          {formCfg.showSummaryBox && !suppressPriceSummary ? (
+            <div
+              data-testid="cod-pre-submit-summary"
+              className={`mt-4 flex flex-col gap-3 rounded-2xl p-3.5 sm:p-5 ${contrast.summary}`}
+            >
               <div className={`flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm ${contrast.body}`}>
                 <span className="min-w-0 break-words">
                   سعر العرض ({effectiveProductName}
@@ -1184,6 +1231,22 @@ export function EmbeddedCodOrderForm({
                     {totalPayable.toLocaleString()} د.ج
                   </span>
                 </div>
+              </div>
+            </div>
+          ) : (
+            <div
+              data-testid="cod-pre-submit-summary"
+              className={`mt-3 flex flex-col gap-1.5 rounded-xl p-3 text-xs ${contrast.summary}`}
+            >
+              <div className={`flex flex-wrap items-center justify-between gap-2 ${contrast.body}`}>
+                <span>
+                  المنتج: {effectivePrice.toLocaleString()} د.ج + التوصيل ({currentWilaya.nameAr} -{" "}
+                  {fulfillmentType === "DOMICILE" ? "منزل" : "مكتب"}):{" "}
+                  {isFreeShipping ? "مجاني (0 د.ج)" : `${shippingFee.toLocaleString()} د.ج`}
+                </span>
+                <span className={`font-mono font-black text-sm ${monochrome ? contrast.title : accent.textAccent}`}>
+                  الإجمالي الصافي: {totalPayable.toLocaleString()} د.ج
+                </span>
               </div>
             </div>
           )}

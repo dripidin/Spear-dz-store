@@ -146,6 +146,7 @@ export async function GET(request: NextRequest) {
       },
       whatsapp: settings.whatsapp,
       upsell: settings.upsell,
+      profitability: settings.profitability,
       appsExtensions: settings.appsExtensions,
       imageStudio: settings.imageStudio,
     },

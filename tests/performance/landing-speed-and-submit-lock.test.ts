@@ -4,6 +4,7 @@ import { resolvePublicMetaPixelRuntimeConfig } from "../../src/lib/analytics/met
 import { shouldUseUnoptimizedImage } from "../../src/lib/media/image-utils";
 import { resolvePreferredPublicIp } from "../../src/lib/security/client-ip";
 import { DEFAULT_COD_FORM_CONFIG } from "../../src/lib/settings/storefront-theme";
+import { inspectAlgerianPhone, normalizeAlgerianPhone } from "../../src/lib/types/checkout";
 import { middleware } from "../../src/middleware";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -168,6 +169,66 @@ async function runTests() {
       "x-vercel-forwarded-for": "41.104.55.66",
     });
     assert.equal(resolvePreferredPublicIp(h2), "41.104.55.66");
+  });
+
+  await test("vercel.json configures Edge 301 redirects for legacy pack URLs with and without trailing slashes", () => {
+    const vercelJson = JSON.parse(readRepoFile("vercel.json")) as {
+      redirects?: Array<{ source: string; destination: string; statusCode?: number }>;
+    };
+    const redirects = vercelJson.redirects ?? [];
+    const expectedPairs: Array<[string, string]> = [
+      ["/speaker", "/p/speaker_mic_bs232/"],
+      ["/speaker/", "/p/speaker_mic_bs232/"],
+      ["/pack1", "/p/pack_hightech_5in1/"],
+      ["/pack1/", "/p/pack_hightech_5in1/"],
+      ["/pack2", "/p/pack_sound_4in1/"],
+      ["/pack2/", "/p/pack_sound_4in1/"],
+      ["/pack3", "/p/speaker_mic_bs232/"],
+      ["/pack3/", "/p/speaker_mic_bs232/"],
+      ["/pack-2", "/p/pack_sound_4in1/"],
+      ["/pack-2/", "/p/pack_sound_4in1/"],
+      ["/pack-3", "/p/speaker_mic_bs232/"],
+      ["/pack-3/", "/p/speaker_mic_bs232/"],
+    ];
+    for (const [src, dest] of expectedPairs) {
+      const rule = redirects.find((r) => r.source === src);
+      assert.ok(rule, `Missing Edge redirect in vercel.json for ${src}`);
+      assert.equal(rule.destination, dest);
+      assert.equal(rule.statusCode, 301);
+    }
+  });
+
+  await test("Phone normalization handles Arabic-Indic digits and rejects ONLY impossible repeated digits (not 0555123456)", () => {
+    assert.equal(normalizeAlgerianPhone("٠٥٥٥١٢٣٤٥٦"), "0555123456");
+    assert.equal(normalizeAlgerianPhone("۰۶۶۱۱۱۲۲۳۳"), "0661112233");
+
+    const repeated = inspectAlgerianPhone("0555555555");
+    assert.equal(repeated.valid, false);
+    assert.equal(repeated.reason, "impossible_repeated_digits");
+
+    const repeatedMobile2 = inspectAlgerianPhone("0777777777");
+    assert.equal(repeatedMobile2.valid, false);
+    assert.equal(repeatedMobile2.reason, "impossible_repeated_digits");
+
+    const legitimate = inspectAlgerianPhone("0555123456");
+    assert.equal(legitimate.valid, true);
+    assert.equal(legitimate.digitCount, 10);
+    assert.equal(legitimate.reason, "ok");
+  });
+
+  await test("COD form shows permanent pre-CTA total/delivery strip, tel keyboard mode, and Enter-key guard", () => {
+    const form = readRepoFile("src/components/storefront/checkout/embedded-cod-order-form.tsx");
+    assert.match(form, /inputMode="tel"/);
+    assert.match(form, /data-testid="cod-pre-submit-summary"/);
+    assert.match(form, /e\.key === "Enter"/);
+    assert.match(form, /inspectAlgerianPhone/);
+  });
+
+  await test("Meta OrderDelivered Custom & Lookalike Audience runbook exists", () => {
+    const runbook = readRepoFile("docs/META_ORDER_DELIVERED_AUDIENCES.md");
+    assert.match(runbook, /OrderDelivered/);
+    assert.match(runbook, /Lookalike/);
+    assert.match(runbook, /Purchase/);
   });
 
   console.log(`\nALL ${passed} PERFORMANCE & LOCK TESTS PASSED`);

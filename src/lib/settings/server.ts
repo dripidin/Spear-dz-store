@@ -18,6 +18,7 @@ try {
 import { revalidatePath, revalidateTag, unstable_cache } from "next/cache";
 
 import { sanitizeImageStudioConfig } from "@/lib/ai/image-studio-config";
+import { sanitizeProfitabilitySettings } from "@/lib/analytics/profitability-config";
 import { sanitizeUpsellSettings } from "@/lib/conversion/upsell-engine";
 import { sanitizeWhatsAppSettings } from "@/lib/conversion/whatsapp-suite";
 import { getCourierProviderManager, loadCourierConfig } from "@/lib/couriers";
@@ -515,6 +516,13 @@ export async function saveSettingsInternal(
     fallbackSettingsStore.upsell = sanitizeUpsellSettings(payload.upsell, fallbackSettingsStore.upsell);
   }
 
+  if (payload.profitability) {
+    fallbackSettingsStore.profitability = sanitizeProfitabilitySettings(
+      payload.profitability,
+      fallbackSettingsStore.profitability,
+    );
+  }
+
   if (payload.appsExtensions) {
     const incomingSecret = hasIncomingSecret(payload.appsExtensions.outgoingWebhookSecret)
       ? payload.appsExtensions.outgoingWebhookSecret.trim()
@@ -786,6 +794,12 @@ export async function saveSettingsInternal(
         mergedIntegrations.upsell = {
           ...(existingIntegrations.upsell || {}),
           ...fallbackSettingsStore.upsell,
+        };
+      }
+      if (payload.profitability) {
+        mergedIntegrations.profitability = {
+          ...(existingIntegrations.profitability || {}),
+          ...fallbackSettingsStore.profitability,
         };
       }
       if (payload.appsExtensions) {
@@ -1573,6 +1587,12 @@ export async function getAdminSettingsInternal(): Promise<AdminSettingsRecord> {
         }
         if (data.integrations?.upsell && typeof data.integrations.upsell === "object") {
           fallbackSettingsStore.upsell = sanitizeUpsellSettings(data.integrations.upsell, fallbackSettingsStore.upsell);
+        }
+        if (data.integrations?.profitability && typeof data.integrations.profitability === "object") {
+          fallbackSettingsStore.profitability = sanitizeProfitabilitySettings(
+            data.integrations.profitability,
+            fallbackSettingsStore.profitability,
+          );
         }
         if (data.integrations?.apps_extensions && typeof data.integrations.apps_extensions === "object") {
           const ae = data.integrations.apps_extensions as Record<string, unknown>;

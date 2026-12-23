@@ -4,6 +4,7 @@
  */
 
 import { DEFAULT_IMAGE_STUDIO_CONFIG, type ImageStudioProviderConfig } from "@/lib/ai/image-studio-config";
+import { DEFAULT_PROFITABILITY_SETTINGS, type ProfitabilitySettingsConfig } from "@/lib/analytics/profitability-config";
 import { DEFAULT_UPSELL_SETTINGS, type UpsellSettingsConfig } from "@/lib/conversion/upsell-config";
 import { DEFAULT_WHATSAPP_SETTINGS, type WhatsAppSettingsConfig } from "@/lib/conversion/whatsapp-config";
 import { type AppsExtensionsConfig, DEFAULT_APPS_EXTENSIONS_CONFIG } from "@/lib/integrations/apps-extensions";
@@ -160,6 +161,7 @@ export interface AdminSettingsPayload {
   };
   whatsapp?: Partial<WhatsAppSettingsConfig>;
   upsell?: Partial<UpsellSettingsConfig>;
+  profitability?: Partial<ProfitabilitySettingsConfig>;
   appsExtensions?: Partial<AppsExtensionsConfig>;
   imageStudio?: Partial<ImageStudioProviderConfig>;
   action?: string;
@@ -250,6 +252,7 @@ export interface AdminSettingsRecord {
   media: MediaSettingsRecord;
   whatsapp: WhatsAppSettingsConfig;
   upsell: UpsellSettingsConfig;
+  profitability: ProfitabilitySettingsConfig;
   appsExtensions: AppsExtensionsConfig;
   imageStudio: ImageStudioProviderConfig;
   updatedAt: string;
@@ -349,6 +352,10 @@ export const fallbackSettingsStore: AdminSettingsRecord = {
     templates: { ...DEFAULT_WHATSAPP_SETTINGS.templates },
   },
   upsell: { ...DEFAULT_UPSELL_SETTINGS },
+  profitability: {
+    ...DEFAULT_PROFITABILITY_SETTINGS,
+    campaigns: { ...DEFAULT_PROFITABILITY_SETTINGS.campaigns },
+  },
   appsExtensions: {
     ...DEFAULT_APPS_EXTENSIONS_CONFIG,
     extraMetaPixels: [...DEFAULT_APPS_EXTENSIONS_CONFIG.extraMetaPixels],
@@ -497,6 +504,10 @@ export function sanitizeSettingsForClient(record: AdminSettingsRecord): AdminSet
       cloudAccessTokenMask: waMeta.mask,
     },
     upsell: { ...record.upsell },
+    profitability: {
+      ...record.profitability,
+      campaigns: { ...(record.profitability?.campaigns ?? {}) },
+    },
     appsExtensions: {
       ...record.appsExtensions,
       extraMetaPixels: [...record.appsExtensions.extraMetaPixels],

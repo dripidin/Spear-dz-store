@@ -1,5 +1,67 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "redirects": [
+    {
+      "source": "/speaker",
+      "destination": "/p/speaker_mic_bs232/",
+      "statusCode": 301
+    },
+    {
+      "source": "/speaker/",
+      "destination": "/p/speaker_mic_bs232/",
+      "statusCode": 301
+    },
+    {
+      "source": "/pack1",
+      "destination": "/p/pack_hightech_5in1/",
+      "statusCode": 301
+    },
+    {
+      "source": "/pack1/",
+      "destination": "/p/pack_hightech_5in1/",
+      "statusCode": 301
+    },
+    {
+      "source": "/pack2",
+      "destination": "/p/pack_sound_4in1/",
+      "statusCode": 301
+    },
+    {
+      "source": "/pack2/",
+      "destination": "/p/pack_sound_4in1/",
+      "statusCode": 301
+    },
+    {
+      "source": "/pack3",
+      "destination": "/p/speaker_mic_bs232/",
+      "statusCode": 301
+    },
+    {
+      "source": "/pack3/",
+      "destination": "/p/speaker_mic_bs232/",
+      "statusCode": 301
+    },
+    {
+      "source": "/pack-2",
+      "destination": "/p/pack_sound_4in1/",
+      "statusCode": 301
+    },
+    {
+      "source": "/pack-2/",
+      "destination": "/p/pack_sound_4in1/",
+      "statusCode": 301
+    },
+    {
+      "source": "/pack-3",
+      "destination": "/p/speaker_mic_bs232/",
+      "statusCode": 301
+    },
+    {
+      "source": "/pack-3/",
+      "destination": "/p/speaker_mic_bs232/",
+      "statusCode": 301
+    }
+  ],
   "schedules": {
     "flush-meta-capi-outbox": {
       "schedule": "0 3 * * *",
