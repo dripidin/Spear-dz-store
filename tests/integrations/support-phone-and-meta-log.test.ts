@@ -84,7 +84,7 @@ function runTests() {
     "src/app/(main)/dashboard/products/designer/_components/canvas/canvas-container.tsx",
     "src/app/(main)/dashboard/products/designer/_components/canvas/canvas-v2.tsx",
     "src/lib/generator/product-page-html-generator.ts",
-    "src/app/(main)/dashboard/settings/_components/whatsapp-upsell-settings-card.tsx",
+    "src/app/(main)/dashboard/settings/_components/whatsapp-gateway-panel.tsx",
     "public/llms.txt",
   ];
   const forbiddenPatterns = ["0798282495", "213798282495", "0555000000", "213555000000", "0555 00 00 00"];

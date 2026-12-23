@@ -126,7 +126,7 @@ function runTests() {
     "utf8",
   );
   const waCard = fs.readFileSync(
-    path.join(process.cwd(), "src/app/(main)/dashboard/settings/_components/whatsapp-upsell-settings-card.tsx"),
+    path.join(process.cwd(), "src/app/(main)/dashboard/settings/_components/whatsapp-gateway-panel.tsx"),
     "utf8",
   );
   const metaSection = fs.readFileSync(
