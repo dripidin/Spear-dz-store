@@ -17,6 +17,12 @@ export interface WhatsAppSettingsConfig {
   cloudAccessToken?: string;
   hasCloudAccessToken?: boolean;
   cloudAccessTokenMask?: string;
+  wabaId?: string;
+  connectedAccountName?: string;
+  connectedVia?: "manual" | "meta_oauth" | "";
+  useApprovedTemplate?: boolean;
+  approvedTemplateName?: string;
+  approvedTemplateLanguage?: string;
   autoSendOnOrderCreate: boolean;
   templates: Record<WhatsAppTemplateKey, string>;
 }
@@ -41,9 +47,24 @@ export const DEFAULT_WHATSAPP_SETTINGS: WhatsAppSettingsConfig = {
   cloudAccessToken: "",
   hasCloudAccessToken: false,
   cloudAccessTokenMask: "",
+  wabaId: "",
+  connectedAccountName: "",
+  connectedVia: "",
+  useApprovedTemplate: false,
+  approvedTemplateName: "order_confirmation",
+  approvedTemplateLanguage: "ar",
   autoSendOnOrderCreate: false,
   templates: { ...DEFAULT_WHATSAPP_TEMPLATES },
 };
+
+export function isWhatsappCloudConfigured(cfg: Partial<WhatsAppSettingsConfig> | null | undefined): boolean {
+  if (!cfg?.cloudApiEnabled) return false;
+  const cleanPhoneId = String(cfg.cloudPhoneNumberId ?? "").replace(/[^\d]/g, "");
+  if (!/^\d{6,30}$/.test(cleanPhoneId)) return false;
+  return (
+    Boolean(cfg.hasCloudAccessToken) || Boolean(typeof cfg.cloudAccessToken === "string" && cfg.cloudAccessToken.trim())
+  );
+}
 
 function cleanTemplateText(raw: unknown, fallback: string): string {
   if (typeof raw !== "string") return fallback;
@@ -97,6 +118,32 @@ export function sanitizeWhatsAppSettings(
   const cloudPhoneNumberId = String(obj.cloudPhoneNumberId ?? fallback.cloudPhoneNumberId)
     .replace(/[^\d]/g, "")
     .slice(0, 32);
+  const wabaId = String(obj.wabaId ?? fallback.wabaId ?? "")
+    .replace(/[^\d]/g, "")
+    .slice(0, 32);
+  const connectedAccountName =
+    typeof obj.connectedAccountName === "string"
+      ? obj.connectedAccountName.trim().slice(0, 120)
+      : (fallback.connectedAccountName ?? "");
+  const connectedViaRaw =
+    typeof obj.connectedVia === "string" ? obj.connectedVia.trim() : (fallback.connectedVia ?? "");
+  const connectedVia: "manual" | "meta_oauth" | "" =
+    connectedViaRaw === "meta_oauth" || connectedViaRaw === "manual" ? connectedViaRaw : "";
+  const approvedTemplateName =
+    typeof obj.approvedTemplateName === "string" && obj.approvedTemplateName.trim()
+      ? obj.approvedTemplateName
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9_]/g, "_")
+          .slice(0, 80)
+      : (fallback.approvedTemplateName ?? "order_confirmation");
+  const approvedTemplateLanguage =
+    typeof obj.approvedTemplateLanguage === "string" && obj.approvedTemplateLanguage.trim()
+      ? obj.approvedTemplateLanguage
+          .trim()
+          .replace(/[^a-zA-Z0-9_]/g, "")
+          .slice(0, 12)
+      : (fallback.approvedTemplateLanguage ?? "ar");
 
   const rawTemplates =
     obj.templates && typeof obj.templates === "object" ? (obj.templates as Record<string, unknown>) : {};
@@ -110,10 +157,18 @@ export function sanitizeWhatsAppSettings(
     cloudAccessToken:
       typeof obj.cloudAccessToken === "string" ? obj.cloudAccessToken.trim() : fallback.cloudAccessToken,
     hasCloudAccessToken: Boolean(
-      typeof obj.cloudAccessToken === "string" ? obj.cloudAccessToken.trim() : fallback.hasCloudAccessToken,
+      (typeof obj.cloudAccessToken === "string" && obj.cloudAccessToken.trim()) ||
+        (obj.hasCloudAccessToken !== undefined ? Boolean(obj.hasCloudAccessToken) : fallback.hasCloudAccessToken),
     ),
     cloudAccessTokenMask:
       typeof obj.cloudAccessTokenMask === "string" ? obj.cloudAccessTokenMask : fallback.cloudAccessTokenMask,
+    wabaId,
+    connectedAccountName,
+    connectedVia,
+    useApprovedTemplate:
+      obj.useApprovedTemplate !== undefined ? Boolean(obj.useApprovedTemplate) : Boolean(fallback.useApprovedTemplate),
+    approvedTemplateName,
+    approvedTemplateLanguage,
     autoSendOnOrderCreate:
       obj.autoSendOnOrderCreate !== undefined ? Boolean(obj.autoSendOnOrderCreate) : fallback.autoSendOnOrderCreate,
     templates: {

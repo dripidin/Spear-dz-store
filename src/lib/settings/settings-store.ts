@@ -94,6 +94,11 @@ export interface AdminSettingsPayload {
     orderDeliveredEnabled?: boolean;
     scope?: "all" | "selected";
     pages?: string[];
+    metaAppId?: string;
+    metaAdAccountId?: string;
+    metaAdsAccessToken?: string;
+    connectedAdsAccountName?: string;
+    adsConnectedVia?: "manual" | "meta_oauth" | "";
   };
   tiktokPixel?: {
     pixelId?: string;
@@ -184,6 +189,13 @@ export interface AdminSettingsRecord {
     scope: "all" | "selected";
     pages: string[];
     sha256DeduplicationActive: boolean;
+    metaAppId?: string;
+    metaAdAccountId?: string;
+    metaAdsAccessToken?: string;
+    hasMetaAdsToken?: boolean;
+    metaAdsTokenMask?: string;
+    connectedAdsAccountName?: string;
+    adsConnectedVia?: "manual" | "meta_oauth" | "";
   };
   tiktokPixel: {
     pixelId: string;
@@ -273,6 +285,13 @@ export const fallbackSettingsStore: AdminSettingsRecord = {
     scope: "all",
     pages: ["/checkout", "/pack1", "/pack2", "/pack3"],
     sha256DeduplicationActive: true,
+    metaAppId: (process.env.META_APP_ID || process.env.NEXT_PUBLIC_META_APP_ID || "").trim(),
+    metaAdAccountId: (process.env.META_AD_ACCOUNT_ID || process.env.FB_AD_ACCOUNT_ID || "").trim(),
+    metaAdsAccessToken: (process.env.META_ADS_ACCESS_TOKEN || "").trim(),
+    hasMetaAdsToken: Boolean((process.env.META_ADS_ACCESS_TOKEN || "").trim()),
+    metaAdsTokenMask: maskSecret(process.env.META_ADS_ACCESS_TOKEN || ""),
+    connectedAdsAccountName: "",
+    adsConnectedVia: "",
   },
   tiktokPixel: {
     pixelId:
@@ -389,6 +408,11 @@ export function sanitizeSettingsForClient(record: AdminSettingsRecord): AdminSet
     record.metaPixel.hasCapiToken,
     record.metaPixel.capiTokenMask,
   );
+  const metaAdsMeta = resolveSanitizedFlagAndMask(
+    record.metaPixel.metaAdsAccessToken,
+    record.metaPixel.hasMetaAdsToken,
+    record.metaPixel.metaAdsTokenMask,
+  );
   const ttMeta = resolveSanitizedFlagAndMask(
     record.tiktokPixel.eventsApiToken,
     record.tiktokPixel.hasEventsApiToken,
@@ -456,6 +480,9 @@ export function sanitizeSettingsForClient(record: AdminSettingsRecord): AdminSet
       capiToken: "",
       hasCapiToken: metaMeta.hasSecret,
       capiTokenMask: metaMeta.mask,
+      metaAdsAccessToken: "",
+      hasMetaAdsToken: metaAdsMeta.hasSecret,
+      metaAdsTokenMask: metaAdsMeta.mask,
     },
     tiktokPixel: {
       ...record.tiktokPixel,

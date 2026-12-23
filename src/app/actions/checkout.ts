@@ -1725,11 +1725,26 @@ async function executeCodOrderSubmission(
           totalDzd: validated.totalPayable,
           wilayaName: validated.wilayaName,
         });
+        const useTemplate = Boolean(
+          liveSettings.whatsapp.useApprovedTemplate && liveSettings.whatsapp.approvedTemplateName?.trim(),
+        );
         void sendWhatsAppCloudMessage({
           phoneNumberId: liveSettings.whatsapp.cloudPhoneNumberId,
           accessToken: liveSettings.whatsapp.cloudAccessToken,
           toPhone: validated.customerPhone,
           message: waText,
+          ...(useTemplate
+            ? {
+                templateName: liveSettings.whatsapp.approvedTemplateName,
+                templateLanguage: liveSettings.whatsapp.approvedTemplateLanguage ?? "ar",
+                templateBodyParams: [
+                  validated.customerName,
+                  finalOrderNumber,
+                  validated.productName,
+                  String(Math.round(Number(validated.totalPayable) || 0)),
+                ],
+              }
+            : {}),
         }).catch(() => undefined);
       }
 

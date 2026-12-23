@@ -2,7 +2,7 @@
 
 import * as React from "react";
 
-import { Eye, EyeOff, Loader2, RefreshCw } from "lucide-react";
+import { Eye, EyeOff, Link2, Loader2, RefreshCw, Unlink } from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -136,6 +136,19 @@ export interface MetaSettingsSectionProps {
   onRefreshOutbox: () => void;
   onFlushOutbox: () => void;
   onRetryOutboxEvent: (id: string) => void;
+  metaAppId: string;
+  onMetaAppIdChange: (value: string) => void;
+  metaAdAccountId: string;
+  onMetaAdAccountIdChange: (value: string) => void;
+  metaAdsToken: string;
+  onMetaAdsTokenChange: (value: string) => void;
+  hasSavedAdsToken: boolean;
+  adsTokenMask?: string;
+  connectedAdsAccountName?: string;
+  adsConnectedVia?: "manual" | "meta_oauth" | "";
+  onConnectAdsOAuth: () => Promise<void>;
+  onDisconnectAds: () => Promise<void>;
+  adsOAuthBusy?: boolean;
 }
 
 type StatusTone = "success" | "warning" | "destructive" | "muted";
@@ -271,11 +284,25 @@ export function MetaSettingsSection({
   onRefreshOutbox,
   onFlushOutbox,
   onRetryOutboxEvent,
+  metaAppId,
+  onMetaAppIdChange,
+  metaAdAccountId,
+  onMetaAdAccountIdChange,
+  metaAdsToken,
+  onMetaAdsTokenChange,
+  hasSavedAdsToken,
+  adsTokenMask,
+  connectedAdsAccountName,
+  adsConnectedVia,
+  onConnectAdsOAuth,
+  onDisconnectAds,
+  adsOAuthBusy = false,
 }: MetaSettingsSectionProps) {
   const [adsLoading, setAdsLoading] = React.useState<boolean>(false);
   const [adsConnected, setAdsConnected] = React.useState<boolean>(false);
   const [adsCampaigns, setAdsCampaigns] = React.useState<MetaAdsCampaignRow[]>([]);
   const [adsLastSync, setAdsLastSync] = React.useState<string | null>(null);
+  const [showAdsToken, setShowAdsToken] = React.useState<boolean>(false);
   const [eventFilter, setEventFilter] = React.useState<MetaOutboxEventFilter>("all");
   const [rowsPerTable, setRowsPerTable] = React.useState<number>(DEFAULT_META_OUTBOX_ROWS_PER_TABLE);
   const tokenInputRef = React.useRef<HTMLInputElement | null>(null);
@@ -906,31 +933,76 @@ export function MetaSettingsSection({
       <SettingsGroup
         id="meta-ads-heading"
         title="بيانات الإعلانات"
-        description="قراءة الحملات من واجهة Meta التسويقية."
+        description="ربط حساب إعلانات Meta لقراءة الحملات والإنفاق وحساب العائد، مع إمكانية التخصيص لكل نسخة متجر."
       >
-        <div className="space-y-4">
+        <div className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-3">
-              <StatusDotText tone={adsConnected ? "success" : "muted"} label={adsConnected ? "متصل" : "غير متصل"} />
+              <StatusDotText
+                tone={adsConnected || hasSavedAdsToken ? "success" : "muted"}
+                label={
+                  adsConnected || hasSavedAdsToken
+                    ? `متصل${connectedAdsAccountName ? ` (${connectedAdsAccountName})` : ""}${adsConnectedVia === "meta_oauth" ? " · Meta OAuth" : ""}`
+                    : "غير متصل"
+                }
+              />
               {adsLastSync && adsConnected && (
                 <span className="font-mono text-muted-foreground text-xs tabular-nums" dir="ltr">
                   {formatIsoShortLtr(adsLastSync)}
                 </span>
               )}
             </div>
-            {adsConnected && (
+            <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
-                variant="outline"
+                variant={adsConnected || hasSavedAdsToken ? "outline" : "default"}
                 size="sm"
-                onClick={() => void loadAdsData()}
-                disabled={adsLoading}
+                onClick={() => void onConnectAdsOAuth()}
+                disabled={Boolean(adsOAuthBusy) || saving}
               >
-                <RefreshCw className={`size-3.5 ${adsLoading ? "animate-spin" : ""}`} />
-                تحديث
+                {adsOAuthBusy ? <Loader2 className="size-3.5 animate-spin" /> : <Link2 className="size-3.5" />}
+                <span>
+                  {adsConnected || hasSavedAdsToken ? "إعادة ربط عبر Meta" : "ربط حساب الإعلانات (Meta OAuth)"}
+                </span>
               </Button>
-            )}
+              {(adsConnected || hasSavedAdsToken || Boolean(metaAdAccountId.trim())) && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => void onDisconnectAds()}
+                  disabled={Boolean(adsOAuthBusy) || saving}
+                  className="text-destructive hover:text-destructive"
+                >
+                  <Unlink className="size-3.5" />
+                  <span>إزالة الحساب المربوط</span>
+                </Button>
+              )}
+              {adsConnected && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void loadAdsData()}
+                  disabled={adsLoading}
+                >
+                  <RefreshCw className={`size-3.5 ${adsLoading ? "animate-spin" : ""}`} />
+                  تحديث
+                </Button>
+              )}
+            </div>
           </div>
+
+          {(() => {
+            const zeroOrderSpent = adsCampaigns.filter((c) => c.spendDzd > 0 && c.totalOrders === 0);
+            if (zeroOrderSpent.length === 0) return null;
+            return (
+              <StatusDotText
+                tone="warning"
+                label={`تنبيه إنفاق بدون طلبات منسوبة: ${zeroOrderSpent.length} حملات (${zeroOrderSpent.map((c) => c.campaignName).join("، ")}). تحقق من UTM و fbclid.`}
+              />
+            );
+          })()}
 
           {adsConnected && adsCampaigns.length > 0 ? (
             <Table className="min-w-[480px] table-fixed">
@@ -963,6 +1035,102 @@ export function MetaSettingsSection({
           ) : (
             <p className="text-muted-foreground text-sm">عدم الاتصال لا يؤثر على إرسال الأحداث.</p>
           )}
+
+          <Separator />
+
+          {/* Meta App ID */}
+          <Field className="gap-3 md:flex-row md:items-center md:justify-between md:gap-6">
+            <FieldContent className="min-w-0 flex-1">
+              <FieldLabel htmlFor="meta-app-id">معرّف تطبيق Meta (App ID)</FieldLabel>
+              <FieldDescription className="text-start">
+                معرّف التطبيق الموحّد للمتجر وربط الشركاء (افتراضي: 61597768149783).
+              </FieldDescription>
+            </FieldContent>
+            <div className="w-full shrink-0 md:w-80">
+              <Input
+                id="meta-app-id"
+                type="text"
+                inputMode="numeric"
+                placeholder="61597768149783"
+                value={metaAppId}
+                onChange={(e) => onMetaAppIdChange(e.target.value)}
+                className="w-full bg-background font-mono text-sm"
+                dir="ltr"
+              />
+            </div>
+          </Field>
+
+          <Separator />
+
+          {/* Ad Account ID */}
+          <Field className="gap-3 md:flex-row md:items-center md:justify-between md:gap-6">
+            <FieldContent className="min-w-0 flex-1">
+              <FieldLabel htmlFor="meta-ad-account-id">معرّف الحساب الإعلاني (Ad Account ID)</FieldLabel>
+              <FieldDescription className="text-start">
+                مثال: act_2632065703960297 — يُملأ تلقائياً بعد الربط.
+              </FieldDescription>
+            </FieldContent>
+            <div className="w-full shrink-0 md:w-80">
+              <Input
+                id="meta-ad-account-id"
+                type="text"
+                placeholder="act_2632065703960297"
+                value={metaAdAccountId}
+                onChange={(e) => onMetaAdAccountIdChange(e.target.value)}
+                className="w-full bg-background font-mono text-sm"
+                dir="ltr"
+              />
+            </div>
+          </Field>
+
+          <Separator />
+
+          {/* Ads Read Access Token */}
+          <Field className="gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
+            <FieldContent className="min-w-0 flex-1">
+              <FieldLabel htmlFor="meta-ads-token">رمز قراءة الإعلانات (ads_read)</FieldLabel>
+              <FieldDescription className="text-start">
+                يُحفظ مشفراً في قاعدة البيانات كبديل لمتغير البيئة أو يُملأ تلقائياً عبر Meta OAuth.
+              </FieldDescription>
+              {hasSavedAdsToken && (
+                <div className="pt-1.5">
+                  <StatusDotText tone="success" label={`محفوظ: ${adsTokenMask?.trim() || "••••••••"}`} />
+                </div>
+              )}
+            </FieldContent>
+            <div className="w-full shrink-0 space-y-2 md:w-80">
+              <Input
+                id="meta-ads-token"
+                type={showAdsToken ? "text" : "password"}
+                placeholder={hasSavedAdsToken ? "أدخل رمزاً جديداً للاستبدال فقط" : "EAAG... (اختياري)"}
+                value={metaAdsToken}
+                onChange={(e) => onMetaAdsTokenChange(e.target.value)}
+                className="w-full bg-background font-mono text-sm"
+                dir="ltr"
+              />
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => setShowAdsToken((p) => !p)}
+                  aria-pressed={showAdsToken}
+                >
+                  {showAdsToken ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+                  <span>{showAdsToken ? "إخفاء" : "إظهار"}</span>
+                </Button>
+              </div>
+            </div>
+          </Field>
+
+          <Separator />
+
+          <div className="flex justify-end">
+            <Button type="button" onClick={onSave} disabled={saving}>
+              {saving && <Loader2 className="size-4 animate-spin" />}
+              حفظ بيانات الإعلانات والتطبيق
+            </Button>
+          </div>
         </div>
       </SettingsGroup>
     </div>

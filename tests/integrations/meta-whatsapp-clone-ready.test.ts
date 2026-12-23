@@ -1,0 +1,154 @@
+import {
+  DEFAULT_WHATSAPP_SETTINGS,
+  isWhatsappCloudConfigured,
+  sanitizeWhatsAppSettings,
+} from "../../src/lib/conversion/whatsapp-config";
+import { buildWhatsAppCloudMessagePayload } from "../../src/lib/conversion/whatsapp-suite";
+import { createSignedMetaOAuthState, verifySignedMetaOAuthState } from "../../src/lib/integrations/meta/oauth";
+import { fallbackSettingsStore, sanitizeSettingsForClient } from "../../src/lib/settings/settings-store";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+
+function runTests() {
+  let passed = 0;
+  const verify = (cond: boolean, label: string) => {
+    assert.ok(cond, label);
+    passed += 1;
+    console.log(`  [PASS] ${String(passed).padStart(2, "0")}: ${label}`);
+  };
+
+  // 1. WhatsApp Cloud payload supports approved Meta template (avoids Error 131047) and text fallback
+  const templatePayload = buildWhatsAppCloudMessagePayload({
+    recipient: "213540095166",
+    message: "fallback message",
+    templateName: "order_confirmation",
+    templateLanguage: "ar",
+    templateBodyParams: ["عماد الدين", "PACK_HIGHTECH_5IN1-243068", "عرض النخبة 5 في 1", "20850 د.ج", "الجزائر"],
+  });
+  verify(
+    templatePayload.type === "template" &&
+      "template" in templatePayload &&
+      templatePayload.template.name === "order_confirmation" &&
+      templatePayload.template.language.code === "ar" &&
+      templatePayload.template.components?.[0]?.parameters.length === 5,
+    "WhatsApp Cloud builds approved utility template payload with 5 body params",
+  );
+
+  const textPayload = buildWhatsAppCloudMessagePayload({
+    recipient: "213540095166",
+    message: "مرحباً بك في متجر SPEAR DZ",
+  });
+  verify(
+    textPayload.type === "text" && "text" in textPayload && textPayload.text.body === "مرحباً بك في متجر SPEAR DZ",
+    "WhatsApp Cloud falls back to text payload when templateName is empty",
+  );
+
+  // 2. Meta OAuth signed CSRF double-submit state verification
+  const waState = createSignedMetaOAuthState("whatsapp");
+  const adsState = createSignedMetaOAuthState("ads");
+  const waVerified = verifySignedMetaOAuthState(waState, waState);
+  const adsVerified = verifySignedMetaOAuthState(adsState, adsState);
+  const mismatch = verifySignedMetaOAuthState(waState, adsState);
+  const missingCookie = verifySignedMetaOAuthState(waState, null);
+  const tampered = verifySignedMetaOAuthState(`${waState.slice(0, -4)}xxxx`, `${waState.slice(0, -4)}xxxx`);
+
+  verify(
+    waVerified.valid && waVerified.target === "whatsapp" && adsVerified.valid && adsVerified.target === "ads",
+    "Meta OAuth state accepts valid signed whatsapp & ads cookies",
+  );
+  verify(
+    !mismatch.valid && !missingCookie.valid && !tampered.valid,
+    "Meta OAuth state rejects mismatched, missing, or tampered CSRF tokens",
+  );
+
+  // 3. WhatsApp config sanitization, isWhatsappCloudConfigured, and sanitized client mask
+  const sanitizedWa = sanitizeWhatsAppSettings({
+    ...DEFAULT_WHATSAPP_SETTINGS,
+    cloudApiEnabled: true,
+    cloudPhoneNumberId: "123456789012",
+    hasCloudAccessToken: true,
+    wabaId: "987654321098",
+    connectedAccountName: "SPEAR DZ Official",
+    connectedVia: "meta_oauth",
+    useApprovedTemplate: true,
+  });
+  verify(
+    isWhatsappCloudConfigured(sanitizedWa) &&
+      sanitizedWa.wabaId === "987654321098" &&
+      sanitizedWa.connectedVia === "meta_oauth" &&
+      sanitizedWa.useApprovedTemplate === true,
+    "WhatsApp sanitization preserves OAuth metadata, WABA ID, and approved template toggle",
+  );
+
+  const clientSettings = sanitizeSettingsForClient({
+    ...fallbackSettingsStore,
+    metaPixel: {
+      ...fallbackSettingsStore.metaPixel,
+      metaAppId: "61597768149783",
+      metaAdAccountId: "act_2632065703960297",
+      metaAdsAccessToken: "EAAG_SECRET_ADS_TOKEN_NEVER_EXPOSED_IN_CLIENT_1234",
+      connectedAdsAccountName: "EX 2",
+      adsConnectedVia: "meta_oauth",
+    },
+  });
+  verify(
+    clientSettings.metaPixel.hasMetaAdsToken === true &&
+      !clientSettings.metaPixel.metaAdsAccessToken &&
+      clientSettings.metaPixel.metaAdAccountId === "act_2632065703960297" &&
+      clientSettings.metaPixel.metaAppId === "61597768149783" &&
+      !JSON.stringify(clientSettings).includes("EAAG_SECRET_ADS_TOKEN"),
+    "Client settings sanitizer masks Meta Ads token while exposing safe App/Ad Account metadata",
+  );
+
+  // 4. Server disconnect & DB-first Meta Ads routing exist and keep wa.me templates intact
+  const serverTs = fs.readFileSync(path.join(process.cwd(), "src/lib/settings/server.ts"), "utf8");
+  const metaAdsRoute = fs.readFileSync(path.join(process.cwd(), "src/app/api/integrations/meta-ads/route.ts"), "utf8");
+  verify(
+    serverTs.includes("disconnectWhatsappAccountInternal") &&
+      serverTs.includes("deleteMetaAdsCredentialsInternal") &&
+      serverTs.includes("provisionWhatsappConfirmationTemplateInternal") &&
+      metaAdsRoute.includes("settings.metaPixel?.metaAdAccountId") &&
+      metaAdsRoute.includes("settings.metaPixel?.metaAdsAccessToken"),
+    "Server settings & /api/integrations/meta-ads support disconnect/revoke and DB-first credentials",
+  );
+
+  // 5. Clone-ready infrastructure & UI disconnect + ORVA cleanup checks
+  const nextConfig = fs.readFileSync(path.join(process.cwd(), "next.config.mjs"), "utf8");
+  const rootLayout = fs.readFileSync(path.join(process.cwd(), "src/app/layout.tsx"), "utf8");
+  const envExample = fs.readFileSync(path.join(process.cwd(), ".env.example"), "utf8");
+  const visitorsReports = fs.readFileSync(
+    path.join(process.cwd(), "src/app/(main)/dashboard/ecommerce/_components/visitors-and-reports.tsx"),
+    "utf8",
+  );
+  const waCard = fs.readFileSync(
+    path.join(process.cwd(), "src/app/(main)/dashboard/settings/_components/whatsapp-upsell-settings-card.tsx"),
+    "utf8",
+  );
+  const metaSection = fs.readFileSync(
+    path.join(process.cwd(), "src/app/(main)/dashboard/settings/_components/meta-settings-section.tsx"),
+    "utf8",
+  );
+
+  verify(
+    nextConfig.includes("NEXT_PUBLIC_SUPABASE_URL") &&
+      rootLayout.includes("supabasePreconnectOrigin") &&
+      envExample.includes("META_APP_SECRET=") &&
+      !envExample.includes("tpngekdhrgfbgtsemtzu"),
+    "next.config.mjs, layout.tsx, and .env.example are dynamic & clone-ready across Supabase projects",
+  );
+  verify(
+    !visitorsReports.includes("متجر ORVA") &&
+      visitorsReports.includes("متجر SPEAR DZ") &&
+      visitorsReports.includes("zeroOrderMetaCampaigns") &&
+      waCard.includes("إزالة الحساب المربوط") &&
+      waCard.includes("تجهيز القالب عند Meta") &&
+      metaSection.includes("إزالة الحساب المربوط") &&
+      metaSection.includes("meta-app-id"),
+    "Dashboard reports use SPEAR DZ + Meta attribution alert, and Settings support 1-click connect & remove",
+  );
+
+  console.log(`\nPASSED ALL ${passed} TESTS`);
+}
+
+runTests();

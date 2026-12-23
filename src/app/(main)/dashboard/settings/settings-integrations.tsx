@@ -27,6 +27,7 @@ import {
   Zap,
 } from "lucide-react";
 
+import { confirmAction } from "@/components/confirm-action-host";
 import { MediaPickerDialog } from "@/components/media/media-picker-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -103,6 +104,12 @@ interface PublicSettingsPayload {
     isConfigured: boolean;
     hasCapiToken: boolean;
     capiTokenMask?: string;
+    metaAppId?: string;
+    metaAdAccountId?: string;
+    hasMetaAdsToken?: boolean;
+    metaAdsTokenMask?: string;
+    connectedAdsAccountName?: string;
+    adsConnectedVia?: "manual" | "meta_oauth" | "";
     apiVersion?: string;
     usdToDzdRate?: number;
     testEventCode?: string;
@@ -294,6 +301,10 @@ export function SettingsIntegrations() {
   const [metaOrderDeliveredEnabled, setMetaOrderDeliveredEnabled] = React.useState<boolean>(true);
   const [metaPixelId, setMetaPixelId] = React.useState<string>("");
   const [metaCapiToken, setMetaCapiToken] = React.useState<string>("");
+  const [metaAppId, setMetaAppId] = React.useState<string>("");
+  const [metaAdAccountId, setMetaAdAccountId] = React.useState<string>("");
+  const [metaAdsToken, setMetaAdsToken] = React.useState<string>("");
+  const [adsOAuthBusy, setAdsOAuthBusy] = React.useState<boolean>(false);
   const [metaTestEventCode, setMetaTestEventCode] = React.useState<string>("");
   const [metaUsdToDzdRate, setMetaUsdToDzdRate] = React.useState<string>("245");
   const [showMetaToken, setShowMetaToken] = React.useState<boolean>(false);
@@ -404,6 +415,8 @@ export function SettingsIntegrations() {
       setMetaCapiEnabled(settings.metaPixel.capiEnabled !== false);
       setMetaOrderDeliveredEnabled(settings.metaPixel.orderDeliveredEnabled !== false);
       setMetaPixelId(settings.metaPixel.pixelId || "");
+      setMetaAppId(settings.metaPixel.metaAppId ?? "");
+      setMetaAdAccountId(settings.metaPixel.metaAdAccountId ?? "");
       setMetaTestEventCode(settings.metaPixel.testEventCode ?? "");
       setMetaUsdToDzdRate(
         String(
@@ -485,6 +498,35 @@ export function SettingsIntegrations() {
     window.addEventListener("orva:settings-sync", reloadAfterSystemSync);
     return () => window.removeEventListener("orva:settings-sync", reloadAfterSystemSync);
   }, [fetchSettings]);
+
+  const metaOAuthParam = searchParams?.get("meta_oauth") ?? null;
+  const metaOAuthReason = searchParams?.get("meta_oauth_reason") ?? null;
+
+  React.useEffect(() => {
+    if (!metaOAuthParam) return;
+    if (metaOAuthParam === "whatsapp_connected") {
+      setWaUpsellFeedback({
+        type: "success",
+        message: metaOAuthReason
+          ? `تم ربط حساب Meta بنجاح (${metaOAuthReason}). يمكنك إكمال الإعداد من الحقول أدناه.`
+          : "تم ربط حساب WhatsApp Business عبر Meta بنجاح وتفعيل Cloud API.",
+      });
+      void fetchSettings();
+    } else if (metaOAuthParam === "ads_connected") {
+      setMetaFeedback({
+        type: "success",
+        message: "تم ربط حساب إعلانات Meta بنجاح وتحديث بيانات المصادقة.",
+      });
+      void fetchSettings();
+    } else if (metaOAuthParam === "error") {
+      const msg = `تعذر إكمال ربط Meta OAuth (${metaOAuthReason ?? "canceled_or_invalid"}).`;
+      if (requestedTab === "telegram") {
+        setWaUpsellFeedback({ type: "error", message: msg });
+      } else {
+        setMetaFeedback({ type: "error", message: msg });
+      }
+    }
+  }, [metaOAuthParam, metaOAuthReason, requestedTab, fetchSettings]);
 
   // Fetch local TikTok Ads connection summary for the Quick-Jump Strip (zero external TikTok API calls)
   React.useEffect(() => {
@@ -955,6 +997,8 @@ export function SettingsIntegrations() {
         capiEnabled: metaCapiEnabled,
         orderDeliveredEnabled: metaOrderDeliveredEnabled,
         pixelId: metaPixelId.trim(),
+        metaAppId: metaAppId.trim(),
+        metaAdAccountId: metaAdAccountId.trim(),
         testEventCode: metaTestEventCode.trim(),
         usdToDzdRate: parsedRate,
         scope: metaScope,
@@ -963,12 +1007,16 @@ export function SettingsIntegrations() {
       if (metaCapiToken.trim()) {
         payload.capiToken = metaCapiToken.trim();
       }
+      if (metaAdsToken.trim()) {
+        payload.metaAdsAccessToken = metaAdsToken.trim();
+      }
 
       const saveRes = await callSettingsApi({ action: "save", metaPixel: payload });
       if (saveRes?.success === false) {
         throw new Error(saveRes.message || "تعذر حفظ إعدادات Meta Pixel.");
       }
       setMetaCapiToken("");
+      setMetaAdsToken("");
       setMetaVerifiedReadyToSave(false);
       setMetaFeedback({
         type: "success",
@@ -1123,6 +1171,83 @@ export function SettingsIntegrations() {
       setMetaFeedback({ type: "error", message: msg });
     } finally {
       setMetaSaving(false);
+    }
+  };
+
+  const handleConnectMetaAdsOAuth = async () => {
+    setAdsOAuthBusy(true);
+    setMetaFeedback(null);
+    try {
+      const res = await orvaFetch("/api/integrations/meta-oauth/connect", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Requested-With": "XMLHttpRequest",
+        },
+        body: JSON.stringify({ action: "start", target: "ads" }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        success?: boolean;
+        authorizeUrl?: string;
+        error?: string;
+      } | null;
+      if (!res.ok || !data?.success || !data.authorizeUrl) {
+        throw new Error(data?.error ?? "تعذر بدء ربط حساب إعلانات Meta.");
+      }
+      window.location.assign(data.authorizeUrl);
+    } catch (err: unknown) {
+      setMetaFeedback({
+        type: "error",
+        message: err instanceof Error ? err.message : "تعذر بدء ربط حساب إعلانات Meta.",
+      });
+    } finally {
+      setAdsOAuthBusy(false);
+    }
+  };
+
+  const handleDisconnectMetaAds = async () => {
+    const confirmed = await confirmAction({
+      title: "إزالة حساب إعلانات Meta المربوط؟",
+      description:
+        "سيتم حذف رمز قراءة الإعلانات (ads_read) ومعرّف الحساب الإعلاني من هذا المتجر وسحب صلاحية التطبيق عند Meta دون التأثير على Pixel أو CAPI.",
+      confirmLabel: "إزالة الحساب",
+      destructive: true,
+    });
+    if (!confirmed) return;
+
+    setAdsOAuthBusy(true);
+    setMetaFeedback(null);
+    try {
+      const res = await orvaFetch("/api/integrations/meta-oauth/connect", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Requested-With": "XMLHttpRequest",
+        },
+        body: JSON.stringify({ action: "disconnect", target: "ads" }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        success?: boolean;
+        message?: string;
+        error?: string;
+      } | null;
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error ?? "تعذر إزالة حساب إعلانات Meta.");
+      }
+      setMetaAdAccountId("");
+      setMetaAdsToken("");
+      setMetaFeedback({
+        type: "success",
+        message: data.message ?? "تم فصل وإزالة حساب إعلانات Meta بنجاح.",
+      });
+      await fetchSettings();
+    } catch (err: unknown) {
+      setMetaFeedback({
+        type: "error",
+        message: err instanceof Error ? err.message : "تعذر إزالة حساب إعلانات Meta.",
+      });
+    } finally {
+      setAdsOAuthBusy(false);
     }
   };
 
@@ -1432,6 +1557,19 @@ export function SettingsIntegrations() {
             onRefreshOutbox={() => void fetchMetaOutbox()}
             onFlushOutbox={() => void handleFlushMetaOutbox()}
             onRetryOutboxEvent={(id) => void handleRetryMetaOutboxEvent(id)}
+            metaAppId={metaAppId}
+            onMetaAppIdChange={setMetaAppId}
+            metaAdAccountId={metaAdAccountId}
+            onMetaAdAccountIdChange={setMetaAdAccountId}
+            metaAdsToken={metaAdsToken}
+            onMetaAdsTokenChange={setMetaAdsToken}
+            hasSavedAdsToken={Boolean(serverSettings?.metaPixel?.hasMetaAdsToken)}
+            adsTokenMask={serverSettings?.metaPixel?.metaAdsTokenMask}
+            connectedAdsAccountName={serverSettings?.metaPixel?.connectedAdsAccountName}
+            adsConnectedVia={serverSettings?.metaPixel?.adsConnectedVia}
+            onConnectAdsOAuth={handleConnectMetaAdsOAuth}
+            onDisconnectAds={handleDisconnectMetaAds}
+            adsOAuthBusy={adsOAuthBusy}
           />
         </TabsContent>
 
@@ -1880,6 +2018,7 @@ export function SettingsIntegrations() {
               feedback={waUpsellFeedback}
               onSave={handleSaveWaUpsell}
               onClearCloudToken={handleClearWaCloudToken}
+              onRefreshSettings={fetchSettings}
             />
           </div>
         </TabsContent>

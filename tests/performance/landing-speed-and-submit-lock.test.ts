@@ -51,7 +51,8 @@ async function runTests() {
     const rootLayout = readRepoFile("src/app/layout.tsx");
     assert.match(rootLayout, /getCachedPublicSettingsSnapshot/);
     assert.doesNotMatch(rootLayout, /getAdminSettingsInternal/);
-    assert.match(rootLayout, /rel="preconnect"\s+href="https:\/\/tpngekdhrgfbgtsemtzu\.supabase\.co"/);
+    assert.match(rootLayout, /rel="preconnect"\s+href=\{supabasePreconnectOrigin\}/);
+    assert.match(rootLayout, /https:\/\/tpngekdhrgfbgtsemtzu\.supabase\.co/);
     assert.match(rootLayout, /rel="dns-prefetch"\s+href="https:\/\/connect\.facebook\.net"/);
   });
 

@@ -5,9 +5,19 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+function resolveSupabaseHostname() {
+  const rawUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? process.env.SUPABASE_URL ?? "";
+  try {
+    return rawUrl ? new URL(rawUrl).hostname : "tpngekdhrgfbgtsemtzu.supabase.co";
+  } catch {
+    return "tpngekdhrgfbgtsemtzu.supabase.co";
+  }
+}
+
 /** @type {(phase: string) => import('next').NextConfig} */
 export default function nextConfig(phase) {
   const isDev = phase === PHASE_DEVELOPMENT_SERVER;
+  const supabaseHostname = resolveSupabaseHostname();
   return {
     distDir: isDev ? ".next-dev" : ".next",
     outputFileTracingRoot: __dirname,
@@ -21,7 +31,7 @@ export default function nextConfig(phase) {
       formats: ["image/avif", "image/webp"],
       minimumCacheTTL: 2592000,
       deviceSizes: [390, 640, 750, 828, 1080, 1200],
-      remotePatterns: [{ protocol: "https", hostname: "tpngekdhrgfbgtsemtzu.supabase.co" }],
+      remotePatterns: [{ protocol: "https", hostname: supabaseHostname }],
     },
     trailingSlash: true,
     typescript: {

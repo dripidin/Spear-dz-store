@@ -324,9 +324,12 @@ export async function GET(request: NextRequest) {
       Number.isFinite(usdQuery) && usdQuery > 0 ? usdQuery : (profSettings.usdToDzdRate ?? metaConfig.usdToDzdRate);
     const rates = { eurToDzdRate, usdToDzdRate };
 
+    const dbAccountId = normalizeAdAccountId(settings.metaPixel?.metaAdAccountId);
     const envAccountId = normalizeAdAccountId(process.env.META_AD_ACCOUNT_ID ?? process.env.FB_AD_ACCOUNT_ID);
-    const adAccountId = explicitAccountId || envAccountId;
-    const dedicatedAdsToken = (process.env.META_ADS_ACCESS_TOKEN ?? "").trim();
+    const adAccountId = explicitAccountId || dbAccountId || envAccountId;
+    const dbAdsToken = (settings.metaPixel?.metaAdsAccessToken ?? "").trim();
+    const envAdsToken = (process.env.META_ADS_ACCESS_TOKEN ?? "").trim();
+    const dedicatedAdsToken = dbAdsToken || envAdsToken;
     const capiTokenFallback = (process.env.META_ACCESS_TOKEN ?? metaConfig.capiToken ?? "").trim();
     const marketingApiToken = dedicatedAdsToken || capiTokenFallback;
 

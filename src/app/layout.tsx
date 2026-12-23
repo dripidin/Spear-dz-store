@@ -36,6 +36,15 @@ export const metadata: Metadata = {
   },
 };
 
+const supabasePreconnectOrigin = (() => {
+  const rawUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? process.env.SUPABASE_URL ?? "";
+  try {
+    return rawUrl ? new URL(rawUrl).origin : "https://tpngekdhrgfbgtsemtzu.supabase.co";
+  } catch {
+    return "https://tpngekdhrgfbgtsemtzu.supabase.co";
+  }
+})();
+
 export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   const { theme_mode, theme_preset, content_layout, navbar_style, sidebar_variant, sidebar_collapsible, font } =
     PREFERENCE_DEFAULTS;
@@ -68,7 +77,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       suppressHydrationWarning
     >
       <head>
-        <link rel="preconnect" href="https://tpngekdhrgfbgtsemtzu.supabase.co" crossOrigin="anonymous" />
+        <link rel="preconnect" href={supabasePreconnectOrigin} crossOrigin="anonymous" />
         <link rel="preconnect" href="https://connect.facebook.net" crossOrigin="anonymous" />
         <link rel="dns-prefetch" href="https://connect.facebook.net" />
         <meta name="facebook-domain-verification" content="ty4xvsmlzlaqjkfj9vy9z2z32pqmun" />

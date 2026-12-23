@@ -19,9 +19,19 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { type AnalyticsPeriod, filterOrdersByPeriod, getSwitchCount } from "@/lib/orva-analytics";
+import { orvaFetch } from "@/lib/orva-api";
 import { useOrvaOrders } from "@/lib/use-orva-orders";
 
 import { CampaignProfitabilitySection } from "./campaign-profitability-section";
+
+interface MetaAdsDiagnosticCampaign {
+  campaignId: string;
+  campaignName: string;
+  status: string;
+  source: string;
+  spendDzd: number;
+  totalOrders: number;
+}
 
 const periods: { value: AnalyticsPeriod; label: string }[] = [
   { value: "7d", label: "7 أيام" },
@@ -38,6 +48,36 @@ function renderMetricValue(isLoading: boolean, error: string | null, value: stri
 export function VisitorsAndReports() {
   const { orders, isLoading, error, refresh } = useOrvaOrders();
   const [period, setPeriod] = React.useState<AnalyticsPeriod>("30d");
+  const [zeroOrderMetaCampaigns, setZeroOrderMetaCampaigns] = React.useState<MetaAdsDiagnosticCampaign[]>([]);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    const loadMetaDiagnostic = async () => {
+      try {
+        const res = await orvaFetch("/api/integrations/meta-ads?timeRange=last_7d&limit=10", {
+          method: "GET",
+          headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
+        });
+        if (!res.ok) return;
+        const data = (await res.json().catch(() => null)) as {
+          success?: boolean;
+          liveGraphConnected?: boolean;
+          campaigns?: MetaAdsDiagnosticCampaign[];
+        } | null;
+        if (!cancelled && data?.success && data.liveGraphConnected && Array.isArray(data.campaigns)) {
+          setZeroOrderMetaCampaigns(
+            data.campaigns.filter((c) => c.source === "meta_graph_api" && c.spendDzd > 0 && c.totalOrders === 0),
+          );
+        }
+      } catch {
+        // Non-blocking diagnostic check
+      }
+    };
+    void loadMetaDiagnostic();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Determine chronological anchor date for dataset
   const referenceAnchor = React.useMemo(() => {
@@ -96,7 +136,7 @@ export function VisitorsAndReports() {
             تقارير الزيارات والحملات التسويقية
           </h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            تحليلات حركة الزوار، أداء القنوات الإعلانية، ومؤشرات تحويل الطلبات الفعلية لمتجر ORVA.
+            تحليلات حركة الزوار، أداء القنوات الإعلانية، ومؤشرات تحويل الطلبات الفعلية لمتجر SPEAR DZ.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -149,7 +189,7 @@ export function VisitorsAndReports() {
               {renderMetricValue(isLoading, error, totalVisitors.toLocaleString("fr-DZ"))}
             </CardTitle>
           </CardHeader>
-          <CardContent className="text-[11px] text-muted-foreground">زوار متجر ORVA عبر كافة القنوات</CardContent>
+          <CardContent className="text-[11px] text-muted-foreground">زوار متجر SPEAR DZ عبر كافة القنوات</CardContent>
         </Card>
 
         {/* 2. Total Sessions */}
@@ -254,6 +294,19 @@ export function VisitorsAndReports() {
           </div>
         </CardContent>
       </Card>
+
+      {zeroOrderMetaCampaigns.length > 0 && (
+        <Alert dir="rtl" className="text-right">
+          <AlertCircle className="size-4 text-amber-600" aria-hidden="true" />
+          <AlertTitle className="font-bold text-xs">
+            تنبيه إسناد إعلانات Meta: إنفاق إعلاني بدون طلبات منسوبة ({zeroOrderMetaCampaigns.length})
+          </AlertTitle>
+          <AlertDescription className="text-xs">
+            توجد حملات نشطة أو حديثة لها إنفاق مسجّل ({zeroOrderMetaCampaigns.map((c) => c.campaignName).join("، ")}) دون
+            طلبات منسوبة عبر UTM/fbclid خلال آخر 7 أيام. راجع وسوم UTM في Ads Manager وحالة CAPI في الإعدادات.
+          </AlertDescription>
+        </Alert>
+      )}
 
       {/* Campaign Profitability & ROAS Calculator */}
       <CampaignProfitabilitySection orders={filteredOrders} isLoading={isLoading} />

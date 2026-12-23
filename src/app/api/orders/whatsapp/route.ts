@@ -142,11 +142,20 @@ export async function POST(request: NextRequest) {
         );
       }
       const token = waConfig.cloudAccessToken ?? "";
+      const useTemplate = Boolean(waConfig.useApprovedTemplate && waConfig.approvedTemplateName?.trim());
+      const formattedTotalParam = typeof totalDzd === "number" ? String(Math.round(totalDzd)) : String(totalDzd ?? "—");
       const result = await sendWhatsAppCloudMessage({
         phoneNumberId: waConfig.cloudPhoneNumberId,
         accessToken: token,
         toPhone: phone,
         message,
+        ...(useTemplate
+          ? {
+              templateName: waConfig.approvedTemplateName,
+              templateLanguage: waConfig.approvedTemplateLanguage ?? "ar",
+              templateBodyParams: [customerName, displayOrderId, productName, formattedTotalParam],
+            }
+          : {}),
       });
       return NextResponse.json(
         {
