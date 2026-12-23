@@ -28,8 +28,10 @@ import { notifyOrderLifecycleStatusChange } from "@/lib/integrations/order-lifec
 import { normalizeOrderItemsPayload, recalculateOrderTotalsWithItems } from "@/lib/order-items";
 import { getStoredFallbackOrders, saveAllFallbackOrders } from "@/lib/orders-store";
 import { DEFAULT_MOCK_ORDERS } from "@/lib/repository/mock-orders-dataset";
+import { computeOrderStrength } from "@/lib/risk/order-strength";
 import { isOrderInSpamQueue } from "@/lib/risk/spam-queue-count";
 import { safePublicErrorMessage } from "@/lib/security/html-csv-sanitize";
+import { normalizeAlgerianPhone } from "@/lib/types/checkout";
 import type { OrderReRoutingPayload } from "@/lib/types/re-routing";
 import { parseStrictCustomerName } from "@/lib/validation/customer-name";
 
@@ -180,11 +182,11 @@ async function executeSyncAllActiveOrders(requestedCourier?: string) {
           if (bridgePatch.storeStatusChanged && bridgePatch.status) {
             const nextStatusUpper = bridgePatch.status.toUpperCase();
             const syncNowIso = new Date().toISOString();
-            const existingDeliveredAt = (orderRow?.delivery_verified_at || orderRow?.delivered_at || null) as
+            const existingDeliveredAt = (orderRow?.delivery_verified_at ?? orderRow?.delivered_at ?? null) as
               | string
               | null;
             const deliveredAtIso =
-              nextStatusUpper === "DELIVERED" ? existingDeliveredAt || syncNowIso : existingDeliveredAt;
+              nextStatusUpper === "DELIVERED" ? (existingDeliveredAt ?? syncNowIso) : existingDeliveredAt;
             const updatePayload: Record<string, unknown> = { status: nextStatusUpper, updated_at: syncNowIso };
             if (nextStatusUpper === "DELIVERED" && !existingDeliveredAt) {
               updatePayload.delivery_verified_at = deliveredAtIso;
@@ -447,8 +449,8 @@ async function updateOrvaOrderStatus(
   }
 
   const nowIso = new Date().toISOString();
-  const existingDeliveredAt = (existing.delivery_verified_at || null) as string | null;
-  const deliveredAtIso = normalizedStatus === "DELIVERED" ? existingDeliveredAt || nowIso : existingDeliveredAt;
+  const existingDeliveredAt = (existing.delivery_verified_at ?? null) as string | null;
+  const deliveredAtIso = normalizedStatus === "DELIVERED" ? (existingDeliveredAt ?? nowIso) : existingDeliveredAt;
   await bestEffortPatchOrderExtra(
     supabase,
     { id: existing.id },
@@ -1093,18 +1095,40 @@ export async function GET(request: NextRequest) {
       if (!error && Array.isArray(dbOrders)) {
         supabaseSuccess = true;
 
-        // Fetch deliveries records to link shipping state
+        // Fetch deliveries & customer risk profiles once to enrich orders with live customer history
         const deliveriesMap = new Map<string, any>();
+        const customerProfilesMap = new Map<
+          string,
+          { trustStatus: string; deliveredCount: number; returnedCount: number; cancelledCount: number }
+        >();
         try {
-          const { data: delivRows } = await supabase.from("deliveries").select("*");
+          const [{ data: delivRows }, { data: profRows }] = await Promise.all([
+            supabase.from("deliveries").select("*"),
+            supabase
+              .from("customer_risk_profiles")
+              .select("phone_normalized, trust_status, delivered_count, returned_count, cancelled_count"),
+          ]);
           if (Array.isArray(delivRows)) {
             for (const d of delivRows) {
               if (d.order_id) deliveriesMap.set(String(d.order_id), d);
               if (d.tracking_number) deliveriesMap.set(String(d.tracking_number), d);
             }
           }
+          if (Array.isArray(profRows)) {
+            for (const p of profRows) {
+              const pPhone = normalizeAlgerianPhone(String(p.phone_normalized ?? ""));
+              if (pPhone) {
+                customerProfilesMap.set(pPhone, {
+                  trustStatus: String(p.trust_status ?? "NEUTRAL"),
+                  deliveredCount: Number(p.delivered_count ?? 0) || 0,
+                  returnedCount: Number(p.returned_count ?? 0) || 0,
+                  cancelledCount: Number(p.cancelled_count ?? 0) || 0,
+                });
+              }
+            }
+          }
         } catch {
-          // deliveries table optional if not yet migrated
+          // optional pre-migration tables
         }
 
         for (const row of dbOrders) {
@@ -1209,10 +1233,38 @@ export async function GET(request: NextRequest) {
             carrier_status: deliveryInfo?.carrier_status || (resolvedTracking ? "prete_a_expedier" : null),
             carrier_status_ar: deliveryInfo?.carrier_status_ar || (resolvedTracking ? "جاهز للإرسال" : null),
             is_spam: resolvedIsSpam,
-            risk_score: Number(row.risk_score ?? metaRiskObj.score ?? 0) || 0,
-            risk_level: String(row.risk_level || metaRiskObj.level || "LOW"),
-            risk_decision: String(row.risk_decision || metaRiskObj.decision || "ALLOW"),
-            risk_reasons: resolvedRiskReasons,
+            ...(() => {
+              const rawScore = Number(row.risk_score ?? metaRiskObj.score ?? 0) || 0;
+              const rawLevel = String(row.risk_level ?? metaRiskObj.level ?? "LOW");
+              const rawDecision = String(row.risk_decision ?? metaRiskObj.decision ?? "ALLOW");
+              const phoneNorm = normalizeAlgerianPhone(String(row.phone ?? row.customer_phone ?? ""));
+              const prof = phoneNorm ? customerProfilesMap.get(phoneNorm) : undefined;
+              const strength = computeOrderStrength({
+                riskScore: rawScore,
+                riskLevel: rawLevel,
+                riskDecision: rawDecision,
+                riskReasons: resolvedRiskReasons,
+                status: opStatus,
+                isSpam: resolvedIsSpam,
+                wilayaWarning: resolvedWilayaWarning,
+                customerDeliveredCount: prof?.deliveredCount ?? 0,
+                customerReturnedCount: prof?.returnedCount ?? 0,
+                customerCancelledCount: prof?.cancelledCount ?? 0,
+                customerTrustStatus: prof?.trustStatus ?? "NEUTRAL",
+              });
+              return {
+                risk_score: strength.effectiveRiskScore,
+                risk_level: rawLevel,
+                risk_decision: rawDecision,
+                risk_reasons: strength.reasons,
+                customer_trust_status: prof?.trustStatus ?? "NEUTRAL",
+                customer_delivered_count: prof?.deliveredCount ?? 0,
+                customer_returned_count: prof?.returnedCount ?? 0,
+                customer_cancelled_count: prof?.cancelledCount ?? 0,
+                strength_bars: strength.bars,
+                strength_label_ar: strength.labelAr,
+              };
+            })(),
             wilaya_warning: resolvedWilayaWarning,
             wilaya_delivery_rate: resolvedWilayaRate,
             ai_risk_verdict: row.ai_risk_verdict || metaRiskObj.aiRiskVerdict || null,
@@ -3534,7 +3586,7 @@ export async function POST(request: NextRequest) {
           const { error: delivErr } = await supabase.from("deliveries").upsert(
             {
               order_id: String(orderId),
-              provider: (resolvedCourier?.config?.id || requestedCourierId || "redex").toUpperCase(),
+              provider: (resolvedCourier?.config?.id ?? requestedCourierId ?? "redex").toUpperCase(),
               tracking_number: trackingCode,
               status: "CREATED",
               carrier_status: "prete_a_expedier",
@@ -3686,7 +3738,7 @@ export async function POST(request: NextRequest) {
     if (action === "delete" || action === "hard_delete") {
       const orderId = body.orderId || body.orderNumber || body.id || body.tracking;
       const session = await getVerifiedAdminSession(request).catch(() => null);
-      const actor = session?.sub || "admin";
+      const actor = session?.sub ?? "admin";
       const result = await executeOrderHardDeletion(orderId, actor);
       return NextResponse.json(result, { status: result.success ? 200 : 400 });
     }
@@ -3698,7 +3750,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ success: false, error: "orderIds array required" }, { status: 400 });
       }
       const session = await getVerifiedAdminSession(request).catch(() => null);
-      const actor = session?.sub || "admin";
+      const actor = session?.sub ?? "admin";
       const deletedIds: string[] = [];
       const failed: { orderId: string; error: string }[] = [];
       for (const id of ids) {
@@ -3753,7 +3805,7 @@ export async function DELETE(request: NextRequest) {
 
     if (isHardDelete) {
       const session = await getVerifiedAdminSession(request).catch(() => null);
-      const actor = session?.sub || "admin";
+      const actor = session?.sub ?? "admin";
       const result = await executeOrderHardDeletion(orderId, actor);
       return NextResponse.json(result);
     }

@@ -242,11 +242,17 @@ async function fetchProfileAndHistory(params: {
   }
 
   try {
-    const q = db
-      .from("orders")
-      ?.select?.("order_id, customer_phone, phone, status, created_at")
-      ?.eq?.("customer_phone", params.normalizedPhone)
-      ?.limit?.(50);
+    const digitsAfterZero = params.normalizedPhone.startsWith("0")
+      ? params.normalizedPhone.slice(1)
+      : params.normalizedPhone;
+    const phoneVariants = Array.from(
+      new Set([params.normalizedPhone, `+213${digitsAfterZero}`, `213${digitsAfterZero}`, `00213${digitsAfterZero}`]),
+    ).filter(Boolean);
+    const ordersTable = db.from("orders")?.select?.("order_id, customer_phone, phone, status, created_at");
+    const orExpr = phoneVariants.flatMap((v) => [`customer_phone.eq.${v}`, `phone.eq.${v}`]).join(",");
+    const q = ordersTable?.or
+      ? ordersTable.or(orExpr)?.limit?.(50)
+      : ordersTable?.eq?.("customer_phone", params.normalizedPhone)?.limit?.(50);
     if (q) {
       const { data } = await q;
       if (Array.isArray(data)) {
@@ -465,9 +471,58 @@ export async function evaluateOrderRiskForCheckout(input: EvaluateOrderRiskInput
   };
 }
 
+export interface UpdatedCustomerRiskProfileSummary {
+  trustStatus: CustomerTrustStatus;
+  deliveredCount: number;
+  returnedCount: number;
+  cancelledCount: number;
+  spamCount: number;
+}
+
+/**
+ * Inserts an audit trail record into `risk_events` for lifecycle outcomes & risk scoring.
+ * Never throws when table or insert mock is absent.
+ */
+export async function recordRiskEvent(params: {
+  eventType: "CHECKOUT_SCORED" | "ORDER_DELIVERED" | "ORDER_RETURNED" | "ORDER_CANCELLED" | "SPAM_QUARANTINED";
+  orderId?: string | null;
+  phone?: string | null;
+  deviceId?: string | null;
+  clientIpHash?: string | null;
+  score: number;
+  reasons?: string[];
+  metadata?: Record<string, unknown>;
+}): Promise<void> {
+  if (!isDatabaseConfigured()) return;
+  try {
+    const db = getDatabaseClient() as any;
+    const table = db.from("risk_events");
+    if (typeof table?.insert !== "function") return;
+    const normalizedPhone = normalizeAlgerianPhone(String(params.phone ?? "")) || null;
+    const cleanOrderId = String(params.orderId ?? "").trim() || "unknown";
+    const eventId = `${params.eventType.toLowerCase()}:${cleanOrderId}:${Date.now()}`;
+    await table.insert({
+      id: crypto.randomUUID(),
+      event_id: eventId,
+      event_type: params.eventType,
+      store_id: "spear_dz",
+      order_id: cleanOrderId,
+      actor_phone: normalizedPhone,
+      device_id: params.deviceId ?? null,
+      ip_hash: params.clientIpHash ?? null,
+      score: Math.max(0, Math.min(100, Math.round(Number(params.score ?? 0) || 0))),
+      reasons: Array.isArray(params.reasons) && params.reasons.length > 0 ? params.reasons.join(" | ") : null,
+      metadata: params.metadata ?? {},
+      created_at: new Date().toISOString(),
+    });
+  } catch {
+    // Non-blocking audit logging
+  }
+}
+
 /**
  * Updates `customer_risk_profiles` on verified actual delivery (`DELIVERED`), returns (`RETURNED`),
- * or explicit admin trust/block actions. Never throws on pre-migration environments.
+ * cancellations (`CANCELLED`), or explicit admin trust/block actions. Never throws on pre-migration environments.
  */
 export async function updateCustomerRiskReputation(params: {
   phone?: string | null;
@@ -475,15 +530,15 @@ export async function updateCustomerRiskReputation(params: {
   clientIpHash?: string | null;
   event: "DELIVERED" | "RETURNED" | "CANCELLED" | "SPAM_QUARANTINED" | "ADMIN_TRUST" | "ADMIN_BLOCK" | "ADMIN_UNBLOCK";
   notes?: string;
-}): Promise<void> {
-  if (!isDatabaseConfigured()) return;
+}): Promise<UpdatedCustomerRiskProfileSummary | null> {
+  if (!isDatabaseConfigured()) return null;
   const normalizedPhone = normalizeAlgerianPhone(String(params.phone ?? ""));
-  if (!normalizedPhone) return;
+  if (!normalizedPhone) return null;
 
   try {
     const db = getDatabaseClient() as any;
     const selectCall = db.from("customer_risk_profiles")?.select?.("*");
-    if (!selectCall?.eq) return;
+    if (!selectCall?.eq) return null;
 
     const { data: existing } = await selectCall.eq("phone_normalized", normalizedPhone).maybeSingle();
     const nowIso = new Date().toISOString();
@@ -517,6 +572,9 @@ export async function updateCustomerRiskReputation(params: {
         break;
       case "CANCELLED":
         nextCancelled += 1;
+        if (nextDelivered === 0 && nextCancelled >= 3 && prevStatus === "NEUTRAL") {
+          nextStatus = "WATCHLIST";
+        }
         break;
       case "SPAM_QUARANTINED":
         nextSpam += 1;
@@ -556,7 +614,15 @@ export async function updateCustomerRiskReputation(params: {
         created_at: nowIso,
       });
     }
+
+    return {
+      trustStatus: nextStatus,
+      deliveredCount: nextDelivered,
+      returnedCount: nextReturned,
+      cancelledCount: nextCancelled,
+      spamCount: nextSpam,
+    };
   } catch {
-    // Non-blocking when table is absent in mock/unit test environments
+    return null;
   }
 }

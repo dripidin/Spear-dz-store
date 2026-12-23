@@ -1,4 +1,5 @@
 import { runWithTrackedOrvaFetch, trackPendingRequest } from "@/lib/network/connection-monitor";
+import { computeOrderStrength, type OrderStrengthBarsLevel } from "@/lib/risk/order-strength";
 import { isOrderInSpamQueue } from "@/lib/risk/spam-queue-count";
 
 export type RawOrvaOrder = Record<string, unknown>;
@@ -56,6 +57,12 @@ export interface OrvaOrder {
   wilayaWarning?: boolean;
   wilayaDeliveryRate?: number | null;
   aiRiskVerdict?: string | null;
+  customerTrustStatus?: string;
+  customerDeliveredCount?: number;
+  customerReturnedCount?: number;
+  customerCancelledCount?: number;
+  strengthBars?: OrderStrengthBarsLevel;
+  strengthLabelAr?: string;
   deliveryVerifiedAt?: string | null;
   staffDiscountMaxPercent?: number;
   staffDiscountBaseDzd?: number;
@@ -114,7 +121,12 @@ export async function orvaFetch(input: RequestInfo | URL, init: RequestInit = {}
       }),
     );
 
-    if (response.status === 401 && typeof window !== "undefined" && !demoActive && !String(input).includes("/api/auth")) {
+    if (
+      response.status === 401 &&
+      typeof window !== "undefined" &&
+      !demoActive &&
+      !String(input).includes("/api/auth")
+    ) {
       window.dispatchEvent(new CustomEvent("orva:admin-session-expired"));
     }
 
@@ -140,13 +152,10 @@ export async function orvaRequestJson<T>(input: RequestInfo | URL, init: Request
   return payload;
 }
 
-import { getOrdersRepository } from "./repository/orders-repository-factory";
+// biome-ignore lint/suspicious/noImportCycles: Deferred runtime import in api-orders-repository avoids circular initialization
+import * as ordersRepoFactory from "./repository/orders-repository-factory";
 
-export {
-  getAppRepositoryMode,
-  getOrdersRepository,
-  setAppRepositoryMode,
-} from "./repository/orders-repository-factory";
+export const { getAppRepositoryMode, getOrdersRepository, setAppRepositoryMode } = ordersRepoFactory;
 export type {
   AuditLogEntry,
   BulkStatusUpdateResult,
@@ -216,9 +225,12 @@ export function normalizeOrvaOrder(value: unknown): OrvaOrder | null {
     phone: readOptionalString(raw, "phone", "phone_number", "customer_phone", "customerPhone"),
     phoneRevealed: raw.phoneRevealed === true || raw.phone_revealed === true,
     productName: readOptionalString(raw, "productName", "product_name", "product", "product_title", "productTitle"),
-    status: readString(raw, "status").toLowerCase() || "unknown",
+    status: (() => {
+      const normalized = readString(raw, "status").toLowerCase();
+      return normalized.length > 0 ? normalized : "unknown";
+    })(),
     wilaya:
-      readOptionalString(raw, "wilaya", "wilaya_name", "wilayaName") ||
+      readOptionalString(raw, "wilaya", "wilaya_name", "wilayaName") ??
       (raw.wilaya_code || raw.wilayaCode ? String(raw.wilaya_code ?? raw.wilayaCode) : null),
     commune: readOptionalString(raw, "commune", "commune_name", "communeName"),
     deliveryType: readOptionalString(raw, "deliveryType", "delivery_type"),
@@ -258,24 +270,24 @@ export function normalizeOrvaOrder(value: unknown): OrvaOrder | null {
     redexTrackingCode: resolvedTracking,
     redexTrackingId: resolvedTracking,
     fbCampaignId:
-      readOptionalString(raw, "fb_campaign_id", "fbCampaignId") ||
+      readOptionalString(raw, "fb_campaign_id", "fbCampaignId") ??
       readOptionalString(attrMeta, "fb_campaign_id", "fbCampaignId"),
     fbAdsetId:
-      readOptionalString(raw, "fb_adset_id", "fbAdsetId") || readOptionalString(attrMeta, "fb_adset_id", "fbAdsetId"),
-    fbAdId: readOptionalString(raw, "fb_ad_id", "fbAdId") || readOptionalString(attrMeta, "fb_ad_id", "fbAdId"),
-    fbclid: readOptionalString(raw, "fbclid") || readOptionalString(attrMeta, "fbclid"),
+      readOptionalString(raw, "fb_adset_id", "fbAdsetId") ?? readOptionalString(attrMeta, "fb_adset_id", "fbAdsetId"),
+    fbAdId: readOptionalString(raw, "fb_ad_id", "fbAdId") ?? readOptionalString(attrMeta, "fb_ad_id", "fbAdId"),
+    fbclid: readOptionalString(raw, "fbclid") ?? readOptionalString(attrMeta, "fbclid"),
     utmCampaign:
-      readOptionalString(raw, "utm_campaign", "utmCampaign") ||
+      readOptionalString(raw, "utm_campaign", "utmCampaign") ??
       readOptionalString(attrMeta, "utm_campaign", "utmCampaign"),
     attributionSource:
-      readOptionalString(raw, "attribution_source", "attributionSource") ||
-      readOptionalString(attrMeta, "attribution_source", "attributionSource") ||
+      readOptionalString(raw, "attribution_source", "attributionSource") ??
+      readOptionalString(attrMeta, "attribution_source", "attributionSource") ??
       "direct",
     carrierStatus:
-      readOptionalString(raw, "carrier_status", "carrierStatus") ||
+      readOptionalString(raw, "carrier_status", "carrierStatus") ??
       (raw.in_redex === true || raw.inRedex === true ? "prete_a_expedier" : null),
     carrierStatusAr:
-      readOptionalString(raw, "carrier_status_ar", "carrierStatusAr") ||
+      readOptionalString(raw, "carrier_status_ar", "carrierStatusAr") ??
       (raw.in_redex === true || raw.inRedex === true ? "جاهز للإرسال" : null),
     courierId: readOptionalString(raw, "courier_id", "courierId", "courier_provider", "courier"),
     courierName: readOptionalString(raw, "courier_name", "courierName", "courier"),
@@ -331,6 +343,33 @@ export function normalizeOrvaOrder(value: unknown): OrvaOrder | null {
       return [];
     })(),
     wilayaWarning: raw.wilayaWarning === true || raw.wilaya_warning === true || raw.wilaya_warning === 1,
+    customerTrustStatus: readOptionalString(raw, "customerTrustStatus", "customer_trust_status") ?? "NEUTRAL",
+    customerDeliveredCount: Number(raw.customerDeliveredCount ?? raw.customer_delivered_count ?? 0) || 0,
+    customerReturnedCount: Number(raw.customerReturnedCount ?? raw.customer_returned_count ?? 0) || 0,
+    customerCancelledCount: Number(raw.customerCancelledCount ?? raw.customer_cancelled_count ?? 0) || 0,
+    ...(() => {
+      const explicitBars = Number(raw.strengthBars ?? raw.strength_bars ?? 0);
+      const customerDeliv = Number(raw.customerDeliveredCount ?? raw.customer_delivered_count ?? 0) || 0;
+      const customerRet = Number(raw.customerReturnedCount ?? raw.customer_returned_count ?? 0) || 0;
+      const customerCanc = Number(raw.customerCancelledCount ?? raw.customer_cancelled_count ?? 0) || 0;
+      const trust = readOptionalString(raw, "customerTrustStatus", "customer_trust_status") ?? "NEUTRAL";
+      const computed = computeOrderStrength({
+        riskScore: Number(raw.riskScore ?? raw.risk_score ?? 0) || 0,
+        riskLevel: readString(raw, "riskLevel", "risk_level") || "LOW",
+        riskDecision: readString(raw, "riskDecision", "risk_decision") || "ALLOW",
+        status: readString(raw, "status").toLowerCase() || "unknown",
+        isSpam: isOrderInSpamQueue(raw),
+        wilayaWarning: raw.wilayaWarning === true || raw.wilaya_warning === true || raw.wilaya_warning === 1,
+        customerDeliveredCount: customerDeliv,
+        customerReturnedCount: customerRet,
+        customerCancelledCount: customerCanc,
+        customerTrustStatus: trust,
+      });
+      return {
+        strengthBars: explicitBars >= 1 && explicitBars <= 4 ? (explicitBars as OrderStrengthBarsLevel) : computed.bars,
+        strengthLabelAr: readOptionalString(raw, "strengthLabelAr", "strength_label_ar") ?? computed.labelAr,
+      };
+    })(),
     wilayaDeliveryRate: (() => {
       const r = raw.wilayaDeliveryRate ?? raw.wilaya_delivery_rate;
       if (r == null || r === "") return null;

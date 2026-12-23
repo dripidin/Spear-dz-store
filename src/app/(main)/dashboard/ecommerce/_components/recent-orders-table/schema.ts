@@ -78,9 +78,9 @@ export type OrderBucketInput = {
  * Guarantees that Delivered and Pushed to Redex orders never bleed into Shipped.
  */
 export function resolveOperationalOrderBucket(order: OrderBucketInput): PrimaryOrderBucket {
-  const s = (order.status || "").trim().toLowerCase();
-  const cs = (order.carrier_status || "").trim().toLowerCase();
-  const hasRedex = Boolean(order.in_redex || order.redex_tracking_code || order.redex_tracking_id);
+  const s = (order.status ?? "").trim().toLowerCase();
+  const cs = (order.carrier_status ?? "").trim().toLowerCase();
+  const hasRedex = order.in_redex === true || Boolean(order.redex_tracking_code) || Boolean(order.redex_tracking_id);
 
   if (s === "cancelled" || s === "canceled" || s === "deleted" || cs === "annule") {
     return "Cancelled";
@@ -139,8 +139,8 @@ export function matchesOrderFilter(
 
   if (!filter || filter === "All") return true;
 
-  const s = (order.status || "").trim().toLowerCase();
-  const cs = (order.carrier_status || "").trim().toLowerCase();
+  const s = (order.status ?? "").trim().toLowerCase();
+  const cs = (order.carrier_status ?? "").trim().toLowerCase();
 
   if (filter === "Redex Station") {
     const bucket = resolveOperationalOrderBucket(order);
@@ -152,13 +152,13 @@ export function matchesOrderFilter(
   }
 
   if (filter === "Risk") {
-    return Boolean(
-      order.wilayaWarning ||
-        (order.riskScore && order.riskScore >= 40) ||
-        order.riskLevel === "HIGH" ||
-        order.riskDecision === "BLOCK" ||
-        order.riskDecision === "REVIEW" ||
-        s === "review",
+    return (
+      order.wilayaWarning === true ||
+      (typeof order.riskScore === "number" && order.riskScore >= 40) ||
+      order.riskLevel === "HIGH" ||
+      order.riskDecision === "BLOCK" ||
+      order.riskDecision === "REVIEW" ||
+      s === "review"
     );
   }
 
@@ -231,6 +231,12 @@ export type OrderRow = {
   wilayaWarning?: boolean;
   wilayaDeliveryRate?: number | null;
   aiRiskVerdict?: string | null;
+  customerTrustStatus?: string;
+  customerDeliveredCount?: number;
+  customerReturnedCount?: number;
+  customerCancelledCount?: number;
+  strengthBars?: 1 | 2 | 3 | 4;
+  strengthLabelAr?: string;
   staffDiscountMaxPercent?: number;
   staffDiscountBaseDzd?: number;
   rawOrder?: any;

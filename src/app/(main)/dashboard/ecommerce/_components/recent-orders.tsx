@@ -52,6 +52,7 @@ import {
   orvaFetch,
   orvaRequestJson,
 } from "@/lib/orva-api";
+import { matchesOrderStrengthFilter, type OrderStrengthFilterValue } from "@/lib/risk/order-strength";
 import { sanitizeCsvCell } from "@/lib/security/html-csv-sanitize";
 import { getWorkspaceOrdersRepository } from "@/lib/workspace/workspace-api";
 
@@ -198,6 +199,7 @@ export function RecentOrders() {
   const [activeFilter, setActiveFilter] = React.useState<OrderFilter>("All");
   const [selectedWilayaFilter, setSelectedWilayaFilter] = React.useState("ALL");
   const [selectedDateFilter, setSelectedDateFilter] = React.useState("ALL");
+  const [selectedStrengthFilter, setSelectedStrengthFilter] = React.useState<OrderStrengthFilterValue>("ALL");
 
   const [selectedOrderForDetails, setSelectedOrderForDetails] = React.useState<OrderRow | null>(null);
   const [detailsDrawerOpen, setDetailsDrawerOpen] = React.useState(false);
@@ -327,6 +329,12 @@ export function RecentOrders() {
             wilayaWarning: Boolean(order.wilayaWarning),
             wilayaDeliveryRate: order.wilayaDeliveryRate ?? null,
             aiRiskVerdict: order.aiRiskVerdict ?? null,
+            customerTrustStatus: order.customerTrustStatus ?? "NEUTRAL",
+            customerDeliveredCount: order.customerDeliveredCount ?? 0,
+            customerReturnedCount: order.customerReturnedCount ?? 0,
+            customerCancelledCount: order.customerCancelledCount ?? 0,
+            strengthBars: order.strengthBars ?? 3,
+            strengthLabelAr: order.strengthLabelAr ?? "جيدة (طلبية جديدة)",
             rawOrder: order.raw,
           };
         }),
@@ -468,9 +476,14 @@ export function RecentOrders() {
         return false;
       }
 
+      // 5. 4-Bar Strength Filter
+      if (!matchesOrderStrengthFilter(order, selectedStrengthFilter)) {
+        return false;
+      }
+
       return true;
     });
-  }, [orders, searchQuery, activeFilter, selectedWilayaFilter, selectedDateFilter]);
+  }, [orders, searchQuery, activeFilter, selectedWilayaFilter, selectedDateFilter, selectedStrengthFilter]);
 
   // Dynamic filter counts
   const filterCounts = React.useMemo(() => {
@@ -1106,13 +1119,15 @@ export function RecentOrders() {
     searchQuery.trim() !== "" ||
     activeFilter !== "All" ||
     selectedWilayaFilter !== "ALL" ||
-    selectedDateFilter !== "ALL";
+    selectedDateFilter !== "ALL" ||
+    selectedStrengthFilter !== "ALL";
 
   const handleResetFilters = () => {
     setSearchQuery("");
     setActiveFilter("All");
     setSelectedWilayaFilter("ALL");
     setSelectedDateFilter("ALL");
+    setSelectedStrengthFilter("ALL");
     table.setPageIndex(0);
   };
 
@@ -1259,7 +1274,7 @@ export function RecentOrders() {
         </div>
 
         {/* Multi-Criteria Search & Dropdown Filters Bar */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2 pt-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-2 pt-3">
           {/* 1. Text Search Input */}
           <div className="relative">
             <Search className="absolute start-2.5 top-2.5 size-3.5 text-muted-foreground" />
@@ -1337,7 +1352,46 @@ export function RecentOrders() {
             </Select>
           </div>
 
-          {/* 4. Reset Filters Button */}
+          {/* 4. 4-Bar Strength Filter Dropdown */}
+          <div>
+            <Select
+              value={selectedStrengthFilter}
+              onValueChange={(val) => {
+                if (!val) return;
+                setSelectedStrengthFilter(val as OrderStrengthFilterValue);
+                table.setPageIndex(0);
+              }}
+            >
+              <SelectTrigger className="h-8 text-xs bg-background">
+                <div className="flex items-center gap-1.5 truncate">
+                  <Filter className="size-3 text-muted-foreground shrink-0" />
+                  <SelectValue placeholder="قوة الطلبية (4 Bars)" />
+                </div>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL" className="text-xs">
+                  كل مستويات القوة (1–4)
+                </SelectItem>
+                <SelectItem value="4" className="text-xs font-semibold">
+                  4/4 — ممتازة / زبون موثوق
+                </SelectItem>
+                <SelectItem value="3" className="text-xs">
+                  3/4 — جيدة (طلبية جديدة)
+                </SelectItem>
+                <SelectItem value="2" className="text-xs">
+                  2/4 — حذرة (تحتاج تأكيد)
+                </SelectItem>
+                <SelectItem value="1" className="text-xs font-semibold text-rose-600">
+                  1/4 — ضعيفة / خطر مرتفع
+                </SelectItem>
+                <SelectItem value="WEAK" className="text-xs font-semibold text-amber-700">
+                  الضعيفة والحذرة (1–2/4)
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* 5. Reset Filters Button */}
           <div>
             {isFiltersActive ? (
               <Button

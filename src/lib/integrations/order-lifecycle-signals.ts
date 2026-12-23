@@ -21,7 +21,7 @@ import {
 } from "@/lib/integrations/meta/capi-service";
 import { dispatchTikTokOrderSignal, type TikTokDispatchOptions } from "@/lib/integrations/tiktok/events-api";
 import { getStoredFallbackOrders } from "@/lib/orders-store";
-import { updateCustomerRiskReputation } from "@/lib/risk/order-risk-engine";
+import { recordRiskEvent, updateCustomerRiskReputation } from "@/lib/risk/order-risk-engine";
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PURCHASE_STATUSES = new Set(["CONFIRMED"]);
@@ -246,13 +246,25 @@ export async function notifyOrderLifecycleStatusChange(
       delivery_verified_at: merged.delivery_verified_at ?? merged.deliveryVerifiedAt ?? effectiveDeliveredAtIso,
     };
 
-    await updateCustomerRiskReputation({
-      phone: String(merged.customer_phone ?? merged.customerPhone ?? merged.phone ?? ""),
-      deviceId: (merged.device_id ?? merged.deviceId ?? null) as string | null,
-      clientIpHash: (merged.client_ip_hash ?? merged.clientIpHash ?? null) as string | null,
-      event: "DELIVERED",
-      notes: `Verified actual delivery on order ${orderNumber}`,
-    });
+    await Promise.allSettled([
+      updateCustomerRiskReputation({
+        phone: String(merged.customer_phone ?? merged.customerPhone ?? merged.phone ?? ""),
+        deviceId: (merged.device_id ?? merged.deviceId ?? null) as string | null,
+        clientIpHash: (merged.client_ip_hash ?? merged.clientIpHash ?? null) as string | null,
+        event: "DELIVERED",
+        notes: `Verified actual delivery on order ${orderNumber}`,
+      }),
+      recordRiskEvent({
+        eventType: "ORDER_DELIVERED",
+        orderId: orderNumber || input.orderId,
+        phone: String(merged.customer_phone ?? merged.customerPhone ?? merged.phone ?? ""),
+        deviceId: (merged.device_id ?? merged.deviceId ?? null) as string | null,
+        clientIpHash: (merged.client_ip_hash ?? merged.clientIpHash ?? null) as string | null,
+        score: 0,
+        reasons: ["تم تأكيد استلام الطرد بنجاح"],
+        metadata: { statusSource: input.statusSource ?? "unknown" },
+      }),
+    ]);
 
     const settled = await Promise.allSettled([
       onOrderDeliveredMetaCapi(
@@ -278,15 +290,130 @@ export async function notifyOrderLifecycleStatusChange(
     return;
   }
 
-  // 3. Return (`RETURNED`) -> Record return reputation for future risk scoring
+  // 3. Return (`RETURNED`) -> Record return reputation, bump order risk score, and append risk_events audit log
   if (next === "RETURNED") {
-    const { orderNumber, merged } = await resolveOrderRow(input.orderId, input.orderSnapshot);
-    await updateCustomerRiskReputation({
-      phone: String(merged.customer_phone ?? merged.customerPhone ?? merged.phone ?? ""),
-      deviceId: (merged.device_id ?? merged.deviceId ?? null) as string | null,
-      clientIpHash: (merged.client_ip_hash ?? merged.clientIpHash ?? null) as string | null,
+    const { dbId, orderNumber, merged } = await resolveOrderRow(input.orderId, input.orderSnapshot);
+    const phone = String(merged.customer_phone ?? merged.customerPhone ?? merged.phone ?? "");
+    const deviceId = (merged.device_id ?? merged.deviceId ?? null) as string | null;
+    const clientIpHash = (merged.client_ip_hash ?? merged.clientIpHash ?? null) as string | null;
+    const updatedProfile = await updateCustomerRiskReputation({
+      phone,
+      deviceId,
+      clientIpHash,
       event: "RETURNED",
       notes: `Order returned (${orderNumber})`,
+    });
+
+    const prevScore = Number(merged.risk_score ?? merged.riskScore ?? 0) || 0;
+    const returnedCount = updatedProfile?.returnedCount ?? 1;
+    const deliveredCount = updatedProfile?.deliveredCount ?? 0;
+    const returnRiskFloor = returnedCount >= 2 && deliveredCount === 0 ? 70 : 40;
+    const nextScore = Math.max(prevScore, returnRiskFloor);
+    const nextLevel = nextScore >= 55 ? "HIGH" : "MEDIUM";
+    const existingReasons = Array.isArray(merged.risk_reasons)
+      ? (merged.risk_reasons as unknown[]).map((r) => String(r)).filter(Boolean)
+      : [];
+    const returnReason =
+      returnedCount >= 2
+        ? `سجل مرتجعات متكرر لدى التوصيل (${returnedCount} طرود مرتجعة)`
+        : "تم تسجيل مرتجع (روتور) للطلبية لدى شركة التوصيل";
+    const nextReasons = existingReasons.includes(returnReason) ? existingReasons : [returnReason, ...existingReasons];
+
+    if (isDatabaseConfigured() && (dbId || orderNumber)) {
+      try {
+        const db = getDatabaseClient() as any;
+        const patch = {
+          risk_score: nextScore,
+          risk_level: nextLevel,
+          risk_reasons: nextReasons,
+          updated_at: new Date().toISOString(),
+        };
+        if (dbId) {
+          await db.from("orders").update(patch).eq("id", dbId);
+        } else {
+          await db.from("orders").update(patch).eq("order_id", orderNumber);
+        }
+      } catch {
+        // Non-blocking order risk score sync
+      }
+    }
+
+    await recordRiskEvent({
+      eventType: "ORDER_RETURNED",
+      orderId: orderNumber || input.orderId,
+      phone,
+      deviceId,
+      clientIpHash,
+      score: nextScore,
+      reasons: nextReasons,
+      metadata: {
+        statusSource: input.statusSource ?? "unknown",
+        returnedCount,
+        deliveredCount,
+      },
+    });
+    return;
+  }
+
+  // 4. Cancellation (`CANCELLED`) -> Record cancellation history, update order risk score, and log risk_events
+  if (
+    (next === "CANCELLED" || next === "CANCELED") &&
+    prev !== "CANCELLED" &&
+    prev !== "CANCELED" &&
+    prev !== "DELIVERED"
+  ) {
+    const { dbId, orderNumber, merged } = await resolveOrderRow(input.orderId, input.orderSnapshot);
+    const phone = String(merged.customer_phone ?? merged.customerPhone ?? merged.phone ?? "");
+    const deviceId = (merged.device_id ?? merged.deviceId ?? null) as string | null;
+    const clientIpHash = (merged.client_ip_hash ?? merged.clientIpHash ?? null) as string | null;
+    const updatedProfile = await updateCustomerRiskReputation({
+      phone,
+      deviceId,
+      clientIpHash,
+      event: "CANCELLED",
+      notes: `Order cancelled (${orderNumber})`,
+    });
+
+    const prevScore = Number(merged.risk_score ?? merged.riskScore ?? 0) || 0;
+    const nextScore = Math.max(prevScore, 25);
+    const nextLevel = nextScore >= 55 ? "HIGH" : "MEDIUM";
+    const existingReasons = Array.isArray(merged.risk_reasons)
+      ? (merged.risk_reasons as unknown[]).map((r) => String(r)).filter(Boolean)
+      : [];
+    const cancelReason = "تم إلغاء الطلبية قبل الشحن أو الاستلام";
+    const nextReasons = existingReasons.includes(cancelReason) ? existingReasons : [cancelReason, ...existingReasons];
+
+    if (isDatabaseConfigured() && (dbId || orderNumber)) {
+      try {
+        const db = getDatabaseClient() as any;
+        const patch = {
+          risk_score: nextScore,
+          risk_level: nextLevel,
+          risk_reasons: nextReasons,
+          updated_at: new Date().toISOString(),
+        };
+        if (dbId) {
+          await db.from("orders").update(patch).eq("id", dbId);
+        } else {
+          await db.from("orders").update(patch).eq("order_id", orderNumber);
+        }
+      } catch {
+        // Non-blocking order cancellation risk update
+      }
+    }
+
+    await recordRiskEvent({
+      eventType: "ORDER_CANCELLED",
+      orderId: orderNumber || input.orderId,
+      phone,
+      deviceId,
+      clientIpHash,
+      score: nextScore,
+      reasons: nextReasons,
+      metadata: {
+        statusSource: input.statusSource ?? "unknown",
+        cancelledCount: updatedProfile?.cancelledCount ?? 1,
+      },
     });
   }
 }
