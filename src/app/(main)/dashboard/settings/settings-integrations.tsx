@@ -2,12 +2,14 @@
 
 import * as React from "react";
 
-import { useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 
 import {
   AlertCircle,
-  Bell,
+  BarChart3,
   Bot,
+  Cable,
   Check,
   CheckCircle2,
   Copy,
@@ -15,15 +17,16 @@ import {
   EyeOff,
   Globe,
   Image as ImageIcon,
-  Key,
   Loader2,
+  MessageSquare,
   RefreshCw,
   Save,
-  Send,
   ShieldCheck,
   Sparkles,
   Tag,
   Trash2,
+  Truck,
+  Webhook,
   Zap,
 } from "lucide-react";
 
@@ -43,6 +46,7 @@ import { DEFAULT_UPSELL_SETTINGS, type UpsellSettingsConfig } from "@/lib/conver
 import { DEFAULT_WHATSAPP_SETTINGS, type WhatsAppSettingsConfig } from "@/lib/conversion/whatsapp-config";
 import { type AppsExtensionsConfig, DEFAULT_APPS_EXTENSIONS_CONFIG } from "@/lib/integrations/apps-extensions";
 import { prepareImageForUpload } from "@/lib/media/client-image-compress";
+import { gatewayHref, isLegacyGatewayRouteParam, resolveGatewayIdFromQuery } from "@/lib/navigation/gateways";
 import { getAppRepositoryMode, orvaFetch } from "@/lib/orva-api";
 import type { IntegrationStatus } from "@/lib/settings/integrations-registry";
 import {
@@ -52,6 +56,7 @@ import {
 } from "@/lib/settings/storefront-theme";
 
 import { AppsExtensionsHub } from "./_components/apps-extensions-hub";
+import { type GatewayCardItem, type GatewayId, GatewaysMatrixHub } from "./_components/gateways-matrix-hub";
 import { ImageStudioProviderCard } from "./_components/image-studio-provider-card";
 import {
   type MetaActionFeedback,
@@ -61,8 +66,11 @@ import {
   type MetaTestDiagnostic,
 } from "./_components/meta-settings-section";
 import { MultiCourierManagerCard } from "./_components/multi-courier-manager-card";
+import { StoreProtectionCard } from "./_components/store-protection-card";
+import { TelegramGatewayPanel } from "./_components/telegram-gateway-panel";
 import { ThemeFormCustomizerCard } from "./_components/theme-form-customizer-card";
-import { WhatsAppUpsellSettingsCard } from "./_components/whatsapp-upsell-settings-card";
+import { UpsellSettingsPanel } from "./_components/upsell-settings-panel";
+import { WhatsAppGatewayPanel } from "./_components/whatsapp-gateway-panel";
 import { TikTokLeadsIntegrationCard } from "./tiktok-leads-integration-card";
 import {
   deriveTikTokConnectionUiState,
@@ -224,34 +232,29 @@ function StatusBadge({ status, label }: { status: IntegrationStatus | string; la
   }
 }
 
-type SettingsSectionId = "meta" | "tiktok" | "telegram" | "couriers" | "store";
+type StoreTabId = "general" | "theme" | "conversion" | "security";
 
-function resolveSectionId(tabParam: string | null, gwParam: string | null): SettingsSectionId {
-  if (tabParam === "meta" || gwParam === "analytics" || tabParam === "analytics") return "meta";
-  if (tabParam === "tiktok") return "tiktok";
-  if (tabParam === "telegram" || gwParam === "notifications" || tabParam === "notifications") return "telegram";
-  if (tabParam === "couriers" || gwParam === "delivery" || tabParam === "delivery") return "couriers";
-  if (
-    tabParam === "store" ||
-    tabParam === "general" ||
-    tabParam === "spree" ||
-    tabParam === "themes" ||
-    gwParam === "gemini" ||
-    tabParam === "gemini" ||
-    gwParam === "apps" ||
-    tabParam === "apps"
-  ) {
-    return "store";
-  }
-  return "meta";
+function resolveStoreTabId(tabParam: string | null): StoreTabId {
+  if (tabParam === "theme" || tabParam === "spree" || tabParam === "themes") return "theme";
+  if (tabParam === "conversion" || tabParam === "upsell") return "conversion";
+  if (tabParam === "security") return "security";
+  return "general";
 }
 
-export function SettingsIntegrations() {
+function resolveLegacyGatewayTarget(tabParam: string | null, gwParam: string | null): GatewayId | null {
+  const fromGw = resolveGatewayIdFromQuery(gwParam);
+  if (fromGw) return fromGw;
+  return resolveGatewayIdFromQuery(tabParam);
+}
+
+export function SettingsIntegrations({ mode = "settings" }: { mode?: "settings" | "gateways" }) {
+  const router = useRouter();
   const searchParams = useSearchParams();
-  const requestedTab = searchParams?.get("tab") ?? null;
-  const requestedGw = searchParams?.get("gw") ?? null;
-  const [activeSection, setActiveSection] = React.useState<SettingsSectionId>(() =>
-    resolveSectionId(requestedTab, requestedGw),
+  const requestedTab = searchParams.get("tab");
+  const requestedGw = searchParams.get("gw");
+  const [activeStoreTab, setActiveStoreTab] = React.useState<StoreTabId>(() => resolveStoreTabId(requestedTab));
+  const [activeGateway, setActiveGateway] = React.useState<GatewayId | null>(() =>
+    resolveLegacyGatewayTarget(requestedTab, requestedGw),
   );
   const [tiktokStatusSummary, setTiktokStatusSummary] = React.useState<TikTokConnectionBadgeSummary>({
     state: "not_connected",
@@ -263,8 +266,25 @@ export function SettingsIntegrations() {
   const _repoMode = typeof window !== "undefined" ? getAppRepositoryMode() : "mock";
 
   React.useEffect(() => {
-    setActiveSection(resolveSectionId(requestedTab, requestedGw));
-  }, [requestedTab, requestedGw]);
+    if (mode === "settings") {
+      if (isLegacyGatewayRouteParam(requestedTab, requestedGw)) {
+        const targetGw = resolveLegacyGatewayTarget(requestedTab, requestedGw);
+        const nextParams = new URLSearchParams();
+        if (targetGw) nextParams.set("gw", targetGw);
+        const metaOAuth = searchParams.get("meta_oauth");
+        const metaReason = searchParams.get("meta_oauth_reason");
+        if (metaOAuth) nextParams.set("meta_oauth", metaOAuth);
+        if (metaReason) nextParams.set("meta_oauth_reason", metaReason);
+        const qs = nextParams.toString();
+        router.replace(qs ? `/dashboard/gateways?${qs}` : "/dashboard/gateways");
+        return;
+      }
+      setActiveStoreTab(resolveStoreTabId(requestedTab));
+      return;
+    }
+
+    setActiveGateway(resolveLegacyGatewayTarget(requestedTab, requestedGw));
+  }, [mode, requestedTab, requestedGw, router, searchParams]);
 
   // Dynamic Settings State loaded from server
   const [loading, setLoading] = React.useState<boolean>(false);
@@ -282,7 +302,6 @@ export function SettingsIntegrations() {
   const [tgEnabled, setTgEnabled] = React.useState<boolean>(true);
   const [tgChatId, setTgChatId] = React.useState<string>("");
   const [tgBotToken, setTgBotToken] = React.useState<string>("");
-  const [showTgToken, setShowTgToken] = React.useState<boolean>(false);
   const [tgSaving, setTgSaving] = React.useState<boolean>(false);
   const [tgTesting, setTgTesting] = React.useState<boolean>(false);
   const [tgSendingTestAlert, setTgSendingTestAlert] = React.useState<boolean>(false);
@@ -315,7 +334,7 @@ export function SettingsIntegrations() {
   const [metaPages, setMetaPages] = React.useState<string[]>(STOREFRONT_PAGE_OPTIONS.map((p) => p.path));
   const [metaSaving, setMetaSaving] = React.useState<boolean>(false);
   const [metaTesting, setMetaTesting] = React.useState<boolean>(false);
-  const [metaVerifiedReadyToSave, setMetaVerifiedReadyToSave] = React.useState<boolean>(false);
+  const [_metaVerifiedReadyToSave, setMetaVerifiedReadyToSave] = React.useState<boolean>(false);
   const [metaFeedback, setMetaFeedback] = React.useState<ActionFeedback | null>(null);
   const [metaTestDiagnostic, setMetaTestDiagnostic] = React.useState<MetaTestDiagnostic | null>(null);
   const [metaOutboxEvents, setMetaOutboxEvents] = React.useState<MetaOutboxRow[]>([]);
@@ -502,8 +521,8 @@ export function SettingsIntegrations() {
     return () => window.removeEventListener("orva:settings-sync", reloadAfterSystemSync);
   }, [fetchSettings]);
 
-  const metaOAuthParam = searchParams?.get("meta_oauth") ?? null;
-  const metaOAuthReason = searchParams?.get("meta_oauth_reason") ?? null;
+  const metaOAuthParam = searchParams.get("meta_oauth");
+  const metaOAuthReason = searchParams.get("meta_oauth_reason");
 
   React.useEffect(() => {
     if (!metaOAuthParam) return;
@@ -534,13 +553,13 @@ export function SettingsIntegrations() {
       };
       const reasonKey = metaOAuthReason ?? "";
       const detail = reasonMessages[reasonKey] ?? `تعذر إكمال ربط Meta OAuth (${reasonKey || "unknown_error"}).`;
-      if (requestedTab === "telegram") {
+      if (requestedGw === "whatsapp" || requestedTab === "telegram") {
         setWaUpsellFeedback({ type: "error", message: detail });
       } else {
         setMetaFeedback({ type: "error", message: detail });
       }
     }
-  }, [metaOAuthParam, metaOAuthReason, requestedTab, fetchSettings]);
+  }, [metaOAuthParam, metaOAuthReason, requestedGw, requestedTab, fetchSettings]);
 
   // Fetch local TikTok Ads connection summary for the Quick-Jump Strip (zero external TikTok API calls)
   React.useEffect(() => {
@@ -611,22 +630,46 @@ export function SettingsIntegrations() {
     }
   };
 
-  const handleSaveWaUpsell = async (next: { whatsapp: WhatsAppSettingsConfig; upsell: UpsellSettingsConfig }) => {
+  const [upsellFeedback, setUpsellFeedback] = React.useState<{ type: "success" | "error"; message: string } | null>(
+    null,
+  );
+
+  const handleSaveWhatsappOnly = async (nextWhatsapp: WhatsAppSettingsConfig) => {
     setWaUpsellSaving(true);
     setWaUpsellFeedback(null);
     try {
-      await callSettingsApi({ action: "save", whatsapp: next.whatsapp, upsell: next.upsell });
-      setWhatsappConfig(next.whatsapp);
-      setUpsellConfig(next.upsell);
+      await callSettingsApi({ action: "save", whatsapp: nextWhatsapp });
+      setWhatsappConfig(nextWhatsapp);
       setWaUpsellFeedback({
         type: "success",
-        message: "تم حفظ إعدادات واتساب وقوالب الرسائل وعرض ما بعد الشراء بنجاح.",
+        message: "تم حفظ إعدادات بوابة واتساب وقوالب الرسائل بنجاح.",
       });
       await fetchSettings();
     } catch (err: unknown) {
       setWaUpsellFeedback({
         type: "error",
-        message: err instanceof Error ? err.message : "فشل حفظ إعدادات واتساب و Upsell.",
+        message: err instanceof Error ? err.message : "فشل حفظ إعدادات بوابة واتساب.",
+      });
+    } finally {
+      setWaUpsellSaving(false);
+    }
+  };
+
+  const handleSaveUpsellOnly = async (nextUpsell: UpsellSettingsConfig) => {
+    setWaUpsellSaving(true);
+    setUpsellFeedback(null);
+    try {
+      await callSettingsApi({ action: "save", upsell: nextUpsell });
+      setUpsellConfig(nextUpsell);
+      setUpsellFeedback({
+        type: "success",
+        message: "تم حفظ إعدادات العرض الإضافي بعد الشراء بنجاح.",
+      });
+      await fetchSettings();
+    } catch (err: unknown) {
+      setUpsellFeedback({
+        type: "error",
+        message: err instanceof Error ? err.message : "فشل حفظ إعدادات العرض الإضافي.",
       });
     } finally {
       setWaUpsellSaving(false);
@@ -982,10 +1025,10 @@ export function SettingsIntegrations() {
   }, []);
 
   React.useEffect(() => {
-    if (activeSection === "meta") {
+    if (mode === "gateways" && activeGateway === "meta") {
       void fetchMetaOutbox();
     }
-  }, [activeSection, fetchMetaOutbox]);
+  }, [mode, activeGateway, fetchMetaOutbox]);
 
   // ── Meta Pixel Handlers ─────────────────────────────────────────────────────
   const handleSaveMeta = async () => {
@@ -1473,10 +1516,7 @@ export function SettingsIntegrations() {
   const isTikTokPixelConfigured = Boolean(serverSettings?.tiktokPixel?.isConfigured);
   const isGeminiConfigured = Boolean(serverSettings?.geminiAi?.isConfigured || geminiApiKey.trim());
   const isDeliveryReady = Boolean(isRedexConfigured || serverSettings?.ecotrack?.isConfigured);
-  const isAdsReady = Boolean(
-    isMetaConfigured || isTikTokPixelConfigured || tiktokStatusSummary.badgeStatus === "connected",
-  );
-  const isMessagingReady = Boolean(isTgConfigured || whatsappConfig.enabled);
+  const isWhatsappCloudReady = Boolean(whatsappConfig.cloudApiEnabled && whatsappConfig.hasCloudAccessToken);
   const isAppsReady = Boolean(
     appsConfig.outgoingWebhookEnabled || appsConfig.catalogFeedEnabled || appsConfig.googleSheetsSyncEnabled,
   );
@@ -1484,1046 +1524,1049 @@ export function SettingsIntegrations() {
   const isMetaActive = isMetaConfigured && (metaEnabled || metaCapiEnabled);
   const isTikTokActive = isTikTokPixelConfigured || tiktokStatusSummary.badgeStatus === "connected";
 
-  const navSections: ReadonlyArray<{ id: SettingsSectionId; label: string; active: boolean }> = [
-    { id: "meta", label: "Meta", active: isMetaActive },
-    { id: "tiktok", label: "TikTok", active: isTikTokActive },
-    { id: "telegram", label: "Telegram", active: isTgConfigured },
-    { id: "couriers", label: "Couriers", active: isDeliveryReady },
-    { id: "store", label: "Store", active: Boolean(brandName.trim()) },
+  let waHealthState: "connected" | "warning" | "not_configured" = "not_configured";
+  let waStatusLabel = "غير مهيأ";
+  if (isWhatsappCloudReady) {
+    waHealthState = "connected";
+    waStatusLabel = "Cloud API نشط";
+  } else if (whatsappConfig.enabled) {
+    waHealthState = "warning";
+    waStatusLabel = "wa.me مجاني";
+  }
+
+  let tgHealthState: "connected" | "paused" | "not_configured" = "not_configured";
+  if (isTgConfigured) {
+    tgHealthState = tgEnabled ? "connected" : "paused";
+  }
+
+  let metaHealthState: "connected" | "paused" | "not_configured" = "not_configured";
+  if (isMetaActive) {
+    metaHealthState = "connected";
+  } else if (isMetaConfigured) {
+    metaHealthState = "paused";
+  }
+
+  let ttHealthState: "connected" | "paused" | "not_configured" = "not_configured";
+  if (isTikTokActive) {
+    ttHealthState = "connected";
+  } else if (isTikTokPixelConfigured) {
+    ttHealthState = "paused";
+  }
+
+  let aiHealthState: "connected" | "paused" | "not_configured" = "not_configured";
+  if (isGeminiConfigured) {
+    aiHealthState = geminiEnabled ? "connected" : "paused";
+  }
+
+  const gatewayCards: GatewayCardItem[] = [
+    {
+      id: "whatsapp",
+      title: "بوابة واتساب والأتمتة",
+      subtitle: "ربط 1-Click عبر Meta OAuth، روابط wa.me المجانية، وقوالب تأكيد الطلب والمتابعة.",
+      metaLabel: isWhatsappCloudReady ? "Cloud API + wa.me" : "wa.me المجاني",
+      icon: MessageSquare,
+      tone: "success",
+      state: waHealthState,
+      statusLabel: waStatusLabel,
+    },
+    {
+      id: "telegram",
+      title: "بوت إشعارات تيليجرام",
+      subtitle: "تنبيهات الطلبيات الفورية، معاينة رسالة الإدارة، وفحص اتصال البوت المباشر (getMe).",
+      metaLabel: isTgConfigured ? "SPEAR DZ Bot" : "غير مضبوط",
+      icon: Webhook,
+      tone: "info",
+      state: tgHealthState,
+    },
+    {
+      id: "meta",
+      title: "ميتا بيكسل + CAPI",
+      subtitle: "تتبع المتصفح في <head>، خادم Conversions API، ربط Ads API، وسجل التسليم.",
+      metaLabel: metaPixelId.trim() ? `Pixel #${metaPixelId.trim().slice(-4)}` : "Meta Ads & CAPI",
+      icon: BarChart3,
+      tone: "info",
+      state: metaHealthState,
+    },
+    {
+      id: "tiktok",
+      title: "تيك توك بيكسل + Leads",
+      subtitle: "حقن TikTok Pixel في المتجر وربط Events API v1.3 مع مزامنة طلبات TikTok.",
+      metaLabel: ttPixelId.trim() ? `TT #${ttPixelId.trim().slice(-4)}` : "Events API v1.3",
+      icon: Tag,
+      tone: "neutral",
+      state: ttHealthState,
+    },
+    {
+      id: "delivery",
+      title: "شركات التوصيل والربط",
+      subtitle: "تهيئة RedEx / EcoTrack وربط الحسابات اللوجستية لمزامنة الشحن والتسليم.",
+      metaLabel: "RedEx • EcoTrack",
+      icon: Truck,
+      tone: "primary",
+      state: isDeliveryReady ? "connected" : "not_configured",
+    },
+    {
+      id: "ai",
+      title: "الذكاء الاصطناعي واستوديو الصور",
+      subtitle: "محرك SPEAR DZ Agent AI (Gemini) ومزودو توليد وتحرير صور المنتجات.",
+      metaLabel: geminiModel || "auto",
+      icon: Bot,
+      tone: "success",
+      state: aiHealthState,
+    },
+    {
+      id: "apps",
+      title: "التطبيقات، Webhooks والأمان",
+      subtitle: "الويب هوك الصادر، تواقيع HMAC، ملفات الكتالوج، ومزامنة Google Sheets.",
+      metaLabel: isAppsReady ? "Webhooks نشطة" : "Webhooks & Feeds",
+      icon: Cable,
+      tone: "warning",
+      state: isAppsReady ? "connected" : "not_configured",
+    },
   ];
 
-  return (
-    <Tabs
-      value={activeSection}
-      onValueChange={(value) => {
-        if (
-          value === "meta" ||
-          value === "tiktok" ||
-          value === "telegram" ||
-          value === "couriers" ||
-          value === "store"
-        ) {
-          setActiveSection(value);
-        }
-      }}
-      className="flex flex-col gap-8"
-      dir="rtl"
-    >
-      <nav aria-label="أقسام الإعدادات">
-        <TabsList
-          variant="line"
-          className="flex h-auto w-full flex-row justify-start gap-2 overflow-x-auto border-0 bg-transparent p-0"
-        >
-          {navSections.map((section) => (
-            <TabsTrigger
-              key={section.id}
-              value={section.id}
-              className="flex-none justify-start gap-2 rounded-none border-0 px-3 py-2 font-medium text-muted-foreground text-sm after:hidden data-active:bg-muted/60 data-active:text-foreground"
-            >
-              <span
-                className={`inline-block size-1.5 shrink-0 rounded-full ${
-                  section.active ? "bg-success" : "bg-muted-foreground/40"
-                }`}
-                aria-hidden="true"
+  const handleOpenGateway = (nextGateway: GatewayId | null) => {
+    setActiveGateway(nextGateway);
+    const nextParams = new URLSearchParams();
+    if (nextGateway) nextParams.set("gw", nextGateway);
+    const qs = nextParams.toString();
+    router.replace(qs ? `/dashboard/gateways?${qs}` : "/dashboard/gateways", { scroll: false });
+  };
+
+  const metaGatewayNode = (
+    <MetaSettingsSection
+      enabled={metaEnabled}
+      onEnabledChange={setMetaEnabled}
+      capiEnabled={metaCapiEnabled}
+      onCapiEnabledChange={setMetaCapiEnabled}
+      orderDeliveredEnabled={metaOrderDeliveredEnabled}
+      onOrderDeliveredEnabledChange={setMetaOrderDeliveredEnabled}
+      pixelId={metaPixelId}
+      onPixelIdChange={setMetaPixelId}
+      capiToken={metaCapiToken}
+      onCapiTokenChange={setMetaCapiToken}
+      showToken={showMetaToken}
+      onToggleShowToken={() => setShowMetaToken((prev) => !prev)}
+      hasSavedToken={hasMetaCapi}
+      tokenMask={serverSettings?.metaPixel?.capiTokenMask}
+      isPixelConfigured={isMetaConfigured}
+      testEventCode={metaTestEventCode}
+      onTestEventCodeChange={setMetaTestEventCode}
+      usdToDzdRate={metaUsdToDzdRate}
+      onUsdToDzdRateChange={setMetaUsdToDzdRate}
+      scope={metaScope}
+      onScopeChange={setMetaScope}
+      pages={metaPages}
+      onPagesChange={setMetaPages}
+      pageOptions={STOREFRONT_PAGE_OPTIONS}
+      saving={metaSaving}
+      testing={metaTesting}
+      feedback={metaFeedback}
+      testDiagnostic={metaTestDiagnostic}
+      outboxEvents={metaOutboxEvents}
+      inspectorDiag={metaInspectorDiag}
+      outboxLoading={metaOutboxLoading}
+      outboxBusyId={metaOutboxBusyId}
+      outboxFeedback={metaOutboxFeedback}
+      onSave={() => void handleSaveMeta()}
+      onTest={() => void handleTestMeta()}
+      onClearPixelId={() => void handleClearMetaPixelId()}
+      onClearToken={() => void handleClearMetaToken()}
+      onRefreshOutbox={() => void fetchMetaOutbox()}
+      onFlushOutbox={() => void handleFlushMetaOutbox()}
+      onRetryOutboxEvent={(id) => void handleRetryMetaOutboxEvent(id)}
+      metaAppId={metaAppId}
+      onMetaAppIdChange={setMetaAppId}
+      metaAppSecret={metaAppSecret}
+      onMetaAppSecretChange={setMetaAppSecret}
+      hasSavedAppSecret={Boolean(serverSettings?.metaPixel?.hasMetaAppSecret)}
+      appSecretMask={serverSettings?.metaPixel?.metaAppSecretMask}
+      metaAdAccountId={metaAdAccountId}
+      onMetaAdAccountIdChange={setMetaAdAccountId}
+      metaAdsToken={metaAdsToken}
+      onMetaAdsTokenChange={setMetaAdsToken}
+      hasSavedAdsToken={Boolean(serverSettings?.metaPixel?.hasMetaAdsToken)}
+      adsTokenMask={serverSettings?.metaPixel?.metaAdsTokenMask}
+      connectedAdsAccountName={serverSettings?.metaPixel?.connectedAdsAccountName}
+      adsConnectedVia={serverSettings?.metaPixel?.adsConnectedVia}
+      onConnectAdsOAuth={handleConnectMetaAdsOAuth}
+      onDisconnectAds={handleDisconnectMetaAds}
+      adsOAuthBusy={adsOAuthBusy}
+    />
+  );
+
+  let ttPixelBadgeStatus = "not_configured";
+  let ttPixelBadgeLabel = "غير مضبوط";
+  if (isTikTokPixelConfigured) {
+    ttPixelBadgeStatus = ttPixelEnabled ? "operational" : "not_connected";
+    ttPixelBadgeLabel = ttPixelEnabled ? "مفعّل في <head>" : "متوقف مؤقتاً";
+  }
+
+  const tiktokGatewayNode = (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1">
+              <CardTitle className="flex items-center gap-2 font-bold text-base">
+                <Tag className="size-4 text-slate-900 dark:text-slate-100" />
+                إعدادات TikTok Pixel — التتبع في &lt;head&gt; وأحداث المتجر
+              </CardTitle>
+              <CardDescription className="text-xs">
+                حقن كود TikTok Pixel داخل وسم &lt;head&gt; لجميع صفحات المتجر العامة مع استثناء لوحة التحكم (/dashboard
+                و /auth) وتفعيل أحداث PageView و ViewContent و InitiateCheckout و CompletePayment.
+              </CardDescription>
+            </div>
+            <StatusBadge status={ttPixelBadgeStatus} label={ttPixelBadgeLabel} />
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4 text-xs">
+          {ttPixelFeedback && (
+            <Alert variant={ttPixelFeedback.type === "error" ? "destructive" : "default"} className="py-2.5">
+              {ttPixelFeedback.type === "error" ? (
+                <AlertCircle className="size-4" />
+              ) : (
+                <CheckCircle2 className="size-4" />
+              )}
+              <AlertTitle className="font-bold text-xs">
+                {ttPixelFeedback.type === "error" ? "تنبيه" : "نجاح العملية"}
+              </AlertTitle>
+              <AlertDescription className="mt-0.5 text-xs">{ttPixelFeedback.message}</AlertDescription>
+            </Alert>
+          )}
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="flex items-center justify-between rounded-xl border bg-muted/20 p-3">
+              <div className="space-y-0.5">
+                <Label htmlFor="tiktok-pixel-toggle" className="cursor-pointer font-bold text-xs">
+                  تفعيل TikTok Pixel في صفحات المتجر
+                </Label>
+                <div className="text-[11px] text-muted-foreground">
+                  تشغيل ttq.load و ttq.page في &lt;head&gt; وأحداث الشراء دون التفعيل داخل لوحة الإدارة.
+                </div>
+              </div>
+              <Switch id="tiktok-pixel-toggle" checked={ttPixelEnabled} onCheckedChange={setTtPixelEnabled} />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="tiktok-pixel-id" className="font-semibold text-xs">
+                معرّف بيكسل تيك توك (TikTok Pixel ID):
+              </Label>
+              <Input
+                id="tiktok-pixel-id"
+                type="text"
+                placeholder="مثال: DC4QJAJC77U6QF2N05JG"
+                value={ttPixelId}
+                onChange={(e) => setTtPixelId(e.target.value)}
+                className="font-mono text-xs"
+                dir="ltr"
               />
-              <span>{section.label}</span>
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </nav>
+              <div className="text-[11px] text-muted-foreground">الافتراضي المفعّل: DC4QJAJC77U6QF2N05JG</div>
+            </div>
 
-      <div className="min-w-0">
-        <TabsContent value="meta" className="mt-0">
-          <MetaSettingsSection
-            enabled={metaEnabled}
-            onEnabledChange={setMetaEnabled}
-            capiEnabled={metaCapiEnabled}
-            onCapiEnabledChange={setMetaCapiEnabled}
-            orderDeliveredEnabled={metaOrderDeliveredEnabled}
-            onOrderDeliveredEnabledChange={setMetaOrderDeliveredEnabled}
-            pixelId={metaPixelId}
-            onPixelIdChange={setMetaPixelId}
-            capiToken={metaCapiToken}
-            onCapiTokenChange={setMetaCapiToken}
-            showToken={showMetaToken}
-            onToggleShowToken={() => setShowMetaToken((prev) => !prev)}
-            hasSavedToken={hasMetaCapi}
-            tokenMask={serverSettings?.metaPixel?.capiTokenMask}
-            isPixelConfigured={isMetaConfigured}
-            testEventCode={metaTestEventCode}
-            onTestEventCodeChange={setMetaTestEventCode}
-            usdToDzdRate={metaUsdToDzdRate}
-            onUsdToDzdRateChange={setMetaUsdToDzdRate}
-            scope={metaScope}
-            onScopeChange={setMetaScope}
-            pages={metaPages}
-            onPagesChange={setMetaPages}
-            pageOptions={STOREFRONT_PAGE_OPTIONS}
-            saving={metaSaving}
-            testing={metaTesting}
-            feedback={metaFeedback}
-            testDiagnostic={metaTestDiagnostic}
-            outboxEvents={metaOutboxEvents}
-            inspectorDiag={metaInspectorDiag}
-            outboxLoading={metaOutboxLoading}
-            outboxBusyId={metaOutboxBusyId}
-            outboxFeedback={metaOutboxFeedback}
-            onSave={() => void handleSaveMeta()}
-            onTest={() => void handleTestMeta()}
-            onClearPixelId={() => void handleClearMetaPixelId()}
-            onClearToken={() => void handleClearMetaToken()}
-            onRefreshOutbox={() => void fetchMetaOutbox()}
-            onFlushOutbox={() => void handleFlushMetaOutbox()}
-            onRetryOutboxEvent={(id) => void handleRetryMetaOutboxEvent(id)}
-            metaAppId={metaAppId}
-            onMetaAppIdChange={setMetaAppId}
-            metaAppSecret={metaAppSecret}
-            onMetaAppSecretChange={setMetaAppSecret}
-            hasSavedAppSecret={Boolean(serverSettings?.metaPixel?.hasMetaAppSecret)}
-            appSecretMask={serverSettings?.metaPixel?.metaAppSecretMask}
-            metaAdAccountId={metaAdAccountId}
-            onMetaAdAccountIdChange={setMetaAdAccountId}
-            metaAdsToken={metaAdsToken}
-            onMetaAdsTokenChange={setMetaAdsToken}
-            hasSavedAdsToken={Boolean(serverSettings?.metaPixel?.hasMetaAdsToken)}
-            adsTokenMask={serverSettings?.metaPixel?.metaAdsTokenMask}
-            connectedAdsAccountName={serverSettings?.metaPixel?.connectedAdsAccountName}
-            adsConnectedVia={serverSettings?.metaPixel?.adsConnectedVia}
-            onConnectAdsOAuth={handleConnectMetaAdsOAuth}
-            onDisconnectAds={handleDisconnectMetaAds}
-            adsOAuthBusy={adsOAuthBusy}
-          />
-        </TabsContent>
+            <div className="space-y-1.5">
+              <Label htmlFor="tiktok-events-api-token" className="font-semibold text-xs">
+                رمز Events API v1.3 لإرسال التسليم الفعلي (اختياري):
+              </Label>
+              <Input
+                id="tiktok-events-api-token"
+                type="password"
+                placeholder={
+                  serverSettings?.tiktokPixel?.hasEventsApiToken
+                    ? `مخزّن ومشفّر (${serverSettings.tiktokPixel.eventsApiTokenMask || "••••"})`
+                    : "ألصق TikTok Events API Access Token (اختياري)"
+                }
+                value={ttEventsApiToken}
+                onChange={(e) => setTtEventsApiToken(e.target.value)}
+                className="font-mono text-xs"
+                dir="ltr"
+              />
+              <div className="text-[11px] text-muted-foreground">
+                يُستخدم لإرسال حدث OrderDelivered خادميّاً عند استلام الطرد فعلياً، وتُحجب عنه طلبيات السبام تلقائياً.
+              </div>
+            </div>
+          </div>
 
-        <TabsContent value="tiktok" className="mt-0 space-y-4">
-          {/* TikTok Pixel Head & Funnel Events Card */}
-          <Card className="md:col-span-3">
-            <CardHeader className="pb-3">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="space-y-1">
-                  <CardTitle className="flex items-center gap-2 font-bold text-base">
-                    <Tag className="size-4 text-slate-900 dark:text-slate-100" />
-                    إعدادات TikTok Pixel — التتبع في &lt;head&gt; وأحداث المتجر
-                  </CardTitle>
-                  <CardDescription className="text-xs">
-                    حقن كود TikTok Pixel داخل وسم &lt;head&gt; لجميع صفحات المتجر العامة مع استثناء لوحة التحكم
-                    (/dashboard و /auth) وتفعيل أحداث PageView و ViewContent و InitiateCheckout و CompletePayment.
-                  </CardDescription>
-                </div>
-                <StatusBadge
-                  status={
-                    isTikTokPixelConfigured ? (ttPixelEnabled ? "operational" : "not_connected") : "not_configured"
-                  }
-                  label={isTikTokPixelConfigured ? (ttPixelEnabled ? "مفعّل في <head>" : "متوقف مؤقتاً") : "غير مضبوط"}
+          <div className="space-y-3 rounded-xl border bg-muted/30 p-3 text-[11px]">
+            <div className="font-semibold text-foreground">نطاق تشغيل TikTok Pixel</div>
+            <div className="flex flex-col gap-2">
+              <label className="flex cursor-pointer items-center gap-2">
+                <input
+                  type="radio"
+                  name="tiktok-pixel-scope"
+                  checked={ttPixelScope === "all"}
+                  onChange={() => setTtPixelScope("all")}
                 />
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-4 text-xs">
-              {ttPixelFeedback && (
-                <Alert variant={ttPixelFeedback.type === "error" ? "destructive" : "default"} className="py-2.5">
-                  {ttPixelFeedback.type === "error" ? (
-                    <AlertCircle className="size-4" />
-                  ) : (
-                    <CheckCircle2 className="size-4" />
-                  )}
-                  <AlertTitle className="font-bold text-xs">
-                    {ttPixelFeedback.type === "error" ? "تنبيه" : "نجاح العملية"}
-                  </AlertTitle>
-                  <AlertDescription className="mt-0.5 text-xs">{ttPixelFeedback.message}</AlertDescription>
-                </Alert>
-              )}
-
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <div className="flex items-center justify-between rounded-xl border bg-muted/20 p-3">
-                  <div className="space-y-0.5">
-                    <Label htmlFor="tiktok-pixel-toggle" className="cursor-pointer font-bold text-xs">
-                      تفعيل TikTok Pixel في صفحات المتجر
-                    </Label>
-                    <div className="text-[11px] text-muted-foreground">
-                      تشغيل ttq.load و ttq.page في &lt;head&gt; وأحداث الشراء دون التفعيل داخل لوحة الإدارة.
-                    </div>
-                  </div>
-                  <Switch id="tiktok-pixel-toggle" checked={ttPixelEnabled} onCheckedChange={setTtPixelEnabled} />
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label htmlFor="tiktok-pixel-id" className="font-semibold text-xs">
-                    معرّف بيكسل تيك توك (TikTok Pixel ID):
-                  </Label>
-                  <Input
-                    id="tiktok-pixel-id"
-                    type="text"
-                    placeholder="مثال: DC4QJAJC77U6QF2N05JG"
-                    value={ttPixelId}
-                    onChange={(e) => setTtPixelId(e.target.value)}
-                    className="font-mono text-xs"
-                    dir="ltr"
-                  />
-                  <div className="text-[11px] text-muted-foreground">الافتراضي المفعّل: DC4QJAJC77U6QF2N05JG</div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label htmlFor="tiktok-events-api-token" className="font-semibold text-xs">
-                    رمز Events API v1.3 لإرسال التسليم الفعلي (اختياري):
-                  </Label>
-                  <Input
-                    id="tiktok-events-api-token"
-                    type="password"
-                    placeholder={
-                      serverSettings?.tiktokPixel?.hasEventsApiToken
-                        ? `مخزّن ومشفّر (${serverSettings.tiktokPixel.eventsApiTokenMask || "••••"})`
-                        : "ألصق TikTok Events API Access Token (اختياري)"
-                    }
-                    value={ttEventsApiToken}
-                    onChange={(e) => setTtEventsApiToken(e.target.value)}
-                    className="font-mono text-xs"
-                    dir="ltr"
-                  />
-                  <div className="text-[11px] text-muted-foreground">
-                    يُستخدم لإرسال حدث OrderDelivered خادميّاً عند استلام الطرد فعلياً، وتُحجب عنه طلبيات السبام تلقائياً.
-                  </div>
-                </div>
-              </div>
-
-              <div className="space-y-3 rounded-xl border bg-muted/30 p-3 text-[11px]">
-                <div className="font-semibold text-foreground">نطاق تشغيل TikTok Pixel</div>
-                <div className="flex flex-col gap-2">
-                  <label className="flex cursor-pointer items-center gap-2">
-                    <input
-                      type="radio"
-                      name="tiktok-pixel-scope"
-                      checked={ttPixelScope === "all"}
-                      onChange={() => setTtPixelScope("all")}
-                    />
-                    <span>جميع صفحات المتجر العامة (باستثناء /dashboard و /auth)</span>
-                  </label>
-                  <label className="flex cursor-pointer items-center gap-2">
-                    <input
-                      type="radio"
-                      name="tiktok-pixel-scope"
-                      checked={ttPixelScope === "selected"}
-                      onChange={() => setTtPixelScope("selected")}
-                    />
-                    <span>صفحات محددة فقط من المتجر</span>
-                  </label>
-                </div>
-                {ttPixelScope === "selected" && (
-                  <div className="grid gap-1.5 pt-1 sm:grid-cols-2">
-                    {STOREFRONT_PAGE_OPTIONS.map((opt) => {
-                      const checked = ttPixelPages.includes(opt.path);
-                      return (
-                        <label
-                          key={`tt-${opt.path}`}
-                          className="flex cursor-pointer items-center gap-2 rounded-lg border bg-background/60 px-2 py-1.5"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => {
-                              setTtPixelPages((prev) =>
-                                checked ? prev.filter((p) => p !== opt.path) : [...prev, opt.path],
-                              );
-                            }}
-                          />
-                          <span className="leading-tight">{opt.label}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </CardContent>
-            <CardFooter className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  size="sm"
-                  onClick={handleSaveTikTokPixel}
-                  disabled={ttPixelSaving}
-                  className="h-8 gap-1.5 text-xs"
-                >
-                  {ttPixelSaving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
-                  <span>حفظ TikTok Pixel</span>
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleTestTikTokPixel}
-                  disabled={ttPixelTesting || !ttPixelId.trim()}
-                  className="h-8 gap-1.5 text-xs"
-                >
-                  {ttPixelTesting ? <Loader2 className="size-3.5 animate-spin" /> : <Zap className="size-3.5" />}
-                  <span>فحص المعرّف</span>
-                </Button>
-              </div>
-              {isTikTokPixelConfigured && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleClearTikTokPixelId}
-                  disabled={ttPixelSaving}
-                  className="h-8 gap-1.5 text-destructive text-xs hover:bg-destructive/10 hover:text-destructive"
-                >
-                  <Trash2 className="size-3.5" />
-                  <span>إزالة Pixel ID</span>
-                </Button>
-              )}
-            </CardFooter>
-          </Card>
-          <TikTokLeadsIntegrationCard callbackParams={searchParams} onStatusChange={setTiktokStatusSummary} />
-        </TabsContent>
-
-        <TabsContent value="telegram" className="mt-0 space-y-4">
-          <div className="space-y-4">
-            <Card>
-              <CardHeader className="pb-3">
-                <div className="flex items-center justify-between">
-                  <CardTitle className="flex items-center gap-2 font-bold text-base">
-                    <Bell className="size-4 text-primary" />
-                    إشعارات تيليجرام اللحظية — بوت SPEAR DZ
-                  </CardTitle>
-                  <StatusBadge
-                    status={serverSettings?.telegram?.status || "not_configured"}
-                    label={isTgConfigured ? "متصل ونشط (SPEAR DZ)" : "غير مهيأ"}
-                  />
-                </div>
-                <CardDescription className="text-xs">
-                  استقبل إشعارات الطلبيات الجديدة فوراً عبر بوت SPEAR DZ، واختبر الإرسال الفعلي مع معاينة الرسالة قبل
-                  تثبيت الحفظ.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4 text-xs">
-                {tgFeedback && (
-                  <Alert variant={tgFeedback.type === "error" ? "destructive" : "default"} className="py-2.5">
-                    {tgFeedback.type === "error" ? (
-                      <AlertCircle className="size-4" />
-                    ) : (
-                      <CheckCircle2 className="size-4" />
-                    )}
-                    <AlertTitle className="font-bold text-xs">
-                      {tgFeedback.type === "error" ? "تنبيه" : "نتيجة الفحص والإرسال"}
-                    </AlertTitle>
-                    <AlertDescription className="mt-0.5 text-xs">{tgFeedback.message}</AlertDescription>
-                  </Alert>
-                )}
-
-                <div className="flex items-center justify-between rounded-xl border bg-muted/20 p-3">
-                  <div className="space-y-0.5">
-                    <Label htmlFor="tg-toggle" className="cursor-pointer font-bold text-xs">
-                      تفعيل إشعارات تيليجرام الفورية (SPEAR DZ Alerts)
-                    </Label>
-                    <div className="text-[11px] text-muted-foreground">
-                      إرسال التنبيهات الفورية لقناة أو حساب الإدارة عند تسجيل طلبات جديدة.
-                    </div>
-                  </div>
-                  <Switch id="tg-toggle" checked={tgEnabled} onCheckedChange={setTgEnabled} />
-                </div>
-
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <Label htmlFor="tg-bot-token" className="font-semibold text-xs">
-                        رمز بوت SPEAR DZ (Telegram Bot Token):
-                      </Label>
-                      {(isTgConfigured || Boolean(serverSettings?.telegram?.hasBotToken)) && (
-                        <Badge variant="outline" className="border-emerald-300 text-[10px] text-emerald-600">
-                          🔒 محفوظ ومحمي ({serverSettings?.telegram?.botTokenMask || "••••"})
-                        </Badge>
-                      )}
-                    </div>
-                    <div className="relative">
-                      <Input
-                        id="tg-bot-token"
-                        type={showTgToken ? "text" : "password"}
-                        autoComplete="off"
-                        placeholder={
-                          isTgConfigured || serverSettings?.telegram?.hasBotToken
-                            ? `${serverSettings?.telegram?.botTokenMask || "••••••••••••••••••••"} (محفوظ على الخادم — اتركه فارغاً للإبقاء عليه)`
-                            : "أدخل رمز Telegram Bot Token من @BotFather"
-                        }
-                        value={tgBotToken}
-                        onChange={(e) => setTgBotToken(e.target.value)}
-                        className="pr-16 font-mono text-xs"
-                        dir="ltr"
+                <span>جميع صفحات المتجر العامة (باستثناء /dashboard و /auth)</span>
+              </label>
+              <label className="flex cursor-pointer items-center gap-2">
+                <input
+                  type="radio"
+                  name="tiktok-pixel-scope"
+                  checked={ttPixelScope === "selected"}
+                  onChange={() => setTtPixelScope("selected")}
+                />
+                <span>صفحات محددة فقط من المتجر</span>
+              </label>
+            </div>
+            {ttPixelScope === "selected" && (
+              <div className="grid gap-1.5 pt-1 sm:grid-cols-2">
+                {STOREFRONT_PAGE_OPTIONS.map((opt) => {
+                  const checked = ttPixelPages.includes(opt.path);
+                  return (
+                    <label
+                      key={`tt-${opt.path}`}
+                      className="flex cursor-pointer items-center gap-2 rounded-lg border bg-background/60 px-2 py-1.5"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => {
+                          setTtPixelPages((prev) =>
+                            checked ? prev.filter((p) => p !== opt.path) : [...prev, opt.path],
+                          );
+                        }}
                       />
-                      <div className="absolute top-1/2 right-1.5 flex -translate-y-1/2 items-center gap-1">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          className="size-7 text-muted-foreground hover:text-foreground"
-                          onClick={() => setShowTgToken((prev) => !prev)}
-                          aria-label={showTgToken ? "إخفاء رمز بوت تيليجرام" : "إظهار رمز بوت تيليجرام"}
-                        >
-                          {showTgToken ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-                        </Button>
-                        <Key className="pointer-events-none size-3.5 text-muted-foreground" />
-                      </div>
-                    </div>
-                    <div className="text-[11px] text-muted-foreground">
-                      يمكنك اختبار رمز جديد ومعاينة الإشعار قبل الضغط على زر الحفظ لتشفيره على الخادم.
-                    </div>
-                  </div>
+                      <span className="leading-tight">{opt.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </CardContent>
+        <CardFooter className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" onClick={handleSaveTikTokPixel} disabled={ttPixelSaving} className="h-8 gap-1.5 text-xs">
+              {ttPixelSaving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
+              <span>حفظ TikTok Pixel</span>
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleTestTikTokPixel}
+              disabled={ttPixelTesting || !ttPixelId.trim()}
+              className="h-8 gap-1.5 text-xs"
+            >
+              {ttPixelTesting ? <Loader2 className="size-3.5 animate-spin" /> : <Zap className="size-3.5" />}
+              <span>فحص المعرّف</span>
+            </Button>
+          </div>
+          {isTikTokPixelConfigured && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleClearTikTokPixelId}
+              disabled={ttPixelSaving}
+              className="h-8 gap-1.5 text-destructive text-xs hover:bg-destructive/10 hover:text-destructive"
+            >
+              <Trash2 className="size-3.5" />
+              <span>إزالة Pixel ID</span>
+            </Button>
+          )}
+        </CardFooter>
+      </Card>
+      <TikTokLeadsIntegrationCard callbackParams={searchParams} onStatusChange={setTiktokStatusSummary} />
+    </div>
+  );
 
-                  <div className="space-y-1.5">
-                    <Label htmlFor="tg-chat-id" className="font-semibold text-xs">
-                      معرّف القناة أو المحادثة (Telegram Chat ID):
-                    </Label>
-                    <Input
-                      id="tg-chat-id"
-                      type="text"
-                      placeholder="مثال: -1003965560132 أو 123456789"
-                      value={tgChatId}
-                      onChange={(e) => setTgChatId(e.target.value)}
-                      className="font-mono text-xs"
-                      dir="ltr"
-                    />
-                    <div className="text-[11px] text-muted-foreground">
-                      معرف القناة الإدارية أو المحادثة الخاصة باستقبال طلبيات SPEAR DZ.
-                    </div>
-                  </div>
+  const telegramGatewayNode = (
+    <TelegramGatewayPanel
+      enabled={tgEnabled}
+      onEnabledChange={setTgEnabled}
+      botToken={tgBotToken}
+      onBotTokenChange={setTgBotToken}
+      chatId={tgChatId}
+      onChatIdChange={setTgChatId}
+      hasSavedBotToken={Boolean(serverSettings?.telegram?.hasBotToken)}
+      botTokenMask={serverSettings?.telegram?.botTokenMask}
+      isConfigured={isTgConfigured}
+      status={serverSettings?.telegram?.status}
+      saving={tgSaving}
+      testing={tgTesting}
+      sendingTestAlert={tgSendingTestAlert}
+      verifiedReadyToSave={tgVerifiedReadyToSave}
+      alertPreview={tgAlertPreview}
+      feedback={tgFeedback}
+      onSave={() => void handleSaveTelegram()}
+      onTest={() => void handleTestTelegram()}
+      onSendTestAlert={() => void handleSendTestTelegramAlert()}
+      onClear={() => void handleClearTelegram()}
+    />
+  );
+
+  const whatsappGatewayNode = (
+    <WhatsAppGatewayPanel
+      whatsapp={whatsappConfig}
+      saving={waUpsellSaving}
+      feedback={waUpsellFeedback}
+      onSave={handleSaveWhatsappOnly}
+      onClearCloudToken={handleClearWaCloudToken}
+      onRefreshSettings={fetchSettings}
+    />
+  );
+
+  const deliveryGatewayNode = <MultiCourierManagerCard />;
+
+  const storeGeneralNode = (
+    <Card>
+      <CardHeader className="items-center text-center">
+        <CardTitle className="flex items-center justify-center gap-2 font-bold text-base">
+          <Globe className="size-4 text-primary" />
+          هوية المتجر والإعدادات العامة
+        </CardTitle>
+        <CardDescription className="text-xs">الاسم التجاري، الشعار، ولغة الواجهة.</CardDescription>
+      </CardHeader>
+      <CardContent className="mx-auto flex w-full max-w-3xl flex-col gap-5 text-xs">
+        <div className="mx-auto flex w-full max-w-xl flex-col items-center gap-3 rounded-xl border bg-card p-4 text-center">
+          <Label htmlFor="store-brand-name" className="font-semibold text-muted-foreground">
+            اسم المتجر
+          </Label>
+          <Input
+            id="store-brand-name"
+            value={brandName}
+            onChange={(e) => setBrandName(e.target.value)}
+            className="h-8 font-bold text-sm"
+          />
+          <div className="grid w-full gap-2 sm:grid-cols-2">
+            <select
+              aria-label="لغة المتجر"
+              value={storeLanguage}
+              onChange={(e) => setStoreLanguage(e.target.value as "ar" | "fr" | "en")}
+              className="h-8 rounded-md border bg-background px-2 text-xs"
+            >
+              <option value="ar">العربية</option>
+              <option value="fr">Français</option>
+              <option value="en">English</option>
+            </select>
+            <select
+              aria-label="وضع لغة المتجر"
+              value={languageMode}
+              onChange={(e) => setLanguageMode(e.target.value as "fixed" | "device")}
+              className="h-8 rounded-md border bg-background px-2 text-xs"
+            >
+              <option value="fixed">الإبقاء على لغة المتجر</option>
+              <option value="device">حسب لغة جهاز الزبون</option>
+            </select>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            className="h-8 text-xs"
+            onClick={() =>
+              void callSettingsApi({
+                action: "save",
+                store: { brandName: brandName.trim() || "SPEAR DZ", language: storeLanguage, languageMode },
+              }).then(() => fetchSettings())
+            }
+          >
+            حفظ الاسم واللغة
+          </Button>
+        </div>
+
+        <div className="mx-auto flex w-full max-w-xl flex-col items-center gap-3 rounded-xl border bg-card p-4 text-center">
+          <div className="flex items-center justify-center gap-2 font-semibold text-foreground">
+            <ImageIcon className="size-4 text-primary" />
+            <span>شعار المتجر</span>
+            {storeLogoSaving && <Loader2 className="size-3.5 animate-spin text-primary" />}
+          </div>
+
+          {logoFeedback && (
+            <Alert variant={logoFeedback.type === "error" ? "destructive" : "default"} className="py-2 text-xs">
+              <AlertDescription>{logoFeedback.message}</AlertDescription>
+            </Alert>
+          )}
+
+          <div className="flex w-full flex-col items-center gap-3 pt-1">
+            <div className="flex h-16 w-36 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-background p-2 shadow-xs">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={storeLogoUrl} alt="شعار المتجر" className="h-full w-full object-contain" />
+            </div>
+            <div className="flex w-full flex-col items-center gap-2">
+              <div className="flex w-full items-center gap-2">
+                <Input
+                  type="text"
+                  value={storeLogoUrl}
+                  onChange={(e) => setStoreLogoUrl(e.target.value)}
+                  placeholder="مسار الشعار: /images/spear-logo.png أو رابط كامل"
+                  className="h-8 font-mono text-xs"
+                  dir="ltr"
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => handleSaveLogo()}
+                  disabled={storeLogoSaving || logoUploading}
+                  className="h-8 shrink-0 text-xs"
+                >
+                  حفظ
+                </Button>
+              </div>
+              <div className="flex w-full flex-col items-center gap-2">
+                <div className="w-full">
+                  <FileDropzone
+                    target="logo"
+                    folder="branding"
+                    multiple={false}
+                    density="compact"
+                    accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+                    idleTitle="اسحب الشعار وأفلته هنا، أو اضغط للاختيار"
+                    idleHint="PNG, JPG, WebP — يُحفظ في media.spear-dz.com/branding/"
+                    prepareFile={prepareLogoFile}
+                    onBusyChange={setLogoUploading}
+                    onUploaded={(result) => {
+                      if (result.url) setStoreLogoUrl(result.url);
+                      setLogoFeedback({
+                        type: "success",
+                        message: "تم رفع الشعار إلى media.spear-dz.com/branding/ وتطبيقه بنجاح.",
+                      });
+                      void fetchSettings();
+                    }}
+                    onRemoved={() => {
+                      setLogoFeedback(null);
+                    }}
+                  />
                 </div>
-
-                {/* Quick Test & Send Test Alert Action Strip */}
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200/80 bg-sky-50/40 p-3 dark:border-sky-900/50 dark:bg-sky-950/20">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={handleSendTestTelegramAlert}
-                      disabled={
-                        tgSendingTestAlert ||
-                        (!tgBotToken.trim() && !isTgConfigured && !serverSettings?.telegram?.hasBotToken) ||
-                        !tgChatId.trim()
-                      }
-                      className="h-8 gap-1.5 border-sky-400 bg-background text-sky-700 text-xs hover:bg-sky-100/70 dark:text-sky-300 dark:hover:bg-sky-950/50"
-                    >
-                      {tgSendingTestAlert ? (
-                        <Loader2 className="size-3.5 animate-spin" />
-                      ) : (
-                        <Send className="size-3.5" />
-                      )}
-                      <span>إرسال إشعار تجريبي (Send Test Alert)</span>
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={handleTestTelegram}
-                      disabled={tgTesting}
-                      className="h-8 gap-1.5 bg-background text-xs"
-                    >
-                      {tgTesting ? <Loader2 className="size-3.5 animate-spin" /> : <Zap className="size-3.5" />}
-                      <span>فحص اتصال البوت (getMe)</span>
-                    </Button>
-                  </div>
+                <div className="flex flex-wrap items-center justify-center gap-2">
                   <Button
                     type="button"
                     size="sm"
-                    onClick={handleSaveTelegram}
-                    disabled={tgSaving}
-                    className={`h-8 gap-1.5 text-white text-xs ${
-                      tgVerifiedReadyToSave ? "bg-emerald-600 hover:bg-emerald-700" : "bg-blue-600 hover:bg-blue-700"
-                    }`}
+                    variant="outline"
+                    onClick={() => setLogoPickerOpen(true)}
+                    disabled={storeLogoSaving || logoUploading}
+                    className="h-7 gap-1.5 text-xs"
                   >
-                    {tgSaving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
-                    <span>{tgVerifiedReadyToSave ? "حفظ إعدادات تيليجرام بعد الفحص" : "حفظ إعدادات تيليجرام"}</span>
+                    <ImageIcon className="size-3" />
+                    <span>من مكتبة الوسائط</span>
                   </Button>
+                  <a href="/dashboard/media" className="text-xs text-primary hover:underline">
+                    مكتبة الوسائط ←
+                  </a>
                 </div>
+              </div>
+              <MediaPickerDialog
+                open={logoPickerOpen}
+                onOpenChange={setLogoPickerOpen}
+                multiple={false}
+                defaultFolder="branding"
+                onSelect={(urls) => {
+                  if (urls[0]) void handleSaveLogo(urls[0]);
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
 
-                <div className="space-y-2 rounded-xl border bg-card p-3.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="font-bold text-foreground">
-                      {tgAlertPreview
-                        ? "المعاينة الحية للإشعار التجريبي المُرسل:"
-                        : "نموذج ومعاينة إشعار الطلب الجديد (SPEAR DZ):"}
+  const storeThemeNode = (
+    <ThemeFormCustomizerCard
+      themeTemplate={themeTemplate}
+      spreeTheme={spreeTheme}
+      saving={themeSaving}
+      feedback={themeFeedback}
+      onSave={handleSaveThemeConfig}
+    />
+  );
+
+  const aiGatewayNode = (
+    <div className="space-y-4">
+      <Card className="border-emerald-500/30 shadow-xs">
+        <CardHeader className="pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1">
+              <CardTitle className="flex items-center gap-2 font-bold text-base">
+                <Bot className="size-4 text-emerald-600" />
+                <span>إعدادات الذكاء الاصطناعي — {geminiName || "SPEAR DZ Agent AI"}</span>
+              </CardTitle>
+              <CardDescription className="text-xs">
+                إدارة محرك الذكاء الاصطناعي المرتبط بنافذة المحادثة الذكية مع توجيه تلقائي لأسرع نموذج متاح وتوقف آمن
+                عند الانقطاع.
+              </CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+
+        <CardContent className="space-y-4 text-xs">
+          {geminiFeedback && (
+            <Alert variant={geminiFeedback.type === "error" ? "destructive" : "default"} className="py-2.5">
+              {geminiFeedback.type === "error" ? (
+                <AlertCircle className="size-4" />
+              ) : (
+                <CheckCircle2 className="size-4" />
+              )}
+              <AlertTitle className="font-bold text-xs">
+                {geminiFeedback.type === "error" ? "تنبيه" : "نتيجة العملية"}
+              </AlertTitle>
+              <AlertDescription className="mt-0.5 text-xs">{geminiFeedback.message}</AlertDescription>
+            </Alert>
+          )}
+
+          <div className="flex items-center justify-between rounded-xl border bg-muted/20 p-3.5">
+            <div className="space-y-0.5">
+              <Label htmlFor="gemini-tab-toggle" className="cursor-pointer font-bold text-xs">
+                تفعيل وكيل الذكاء الاصطناعي ({geminiName || "SPEAR DZ Agent AI"}) في لوحة التحكم
+              </Label>
+              <div className="text-[11px] text-muted-foreground">
+                إظهار بطاقة المحادثة الذكية العائمة وتمكين الاستعلام المباشر عن الطلبيات والتقارير عبر Google Gemini
+                API.
+              </div>
+            </div>
+            <Switch id="gemini-tab-toggle" checked={geminiEnabled} onCheckedChange={setGeminiEnabled} />
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="gemini-tab-name" className="font-semibold text-xs">
+                اسم الوكيل (Name):
+              </Label>
+              <Input
+                id="gemini-tab-name"
+                type="text"
+                value={geminiName}
+                onChange={(e) => setGeminiName(e.target.value)}
+                placeholder="SPEAR DZ Agent AI"
+                className="font-medium text-xs"
+                dir="ltr"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="gemini-tab-project-name" className="font-semibold text-xs">
+                اسم المشروع (Project Name):
+              </Label>
+              <Input
+                id="gemini-tab-project-name"
+                type="text"
+                value={geminiProjectName}
+                onChange={(e) => setGeminiProjectName(e.target.value)}
+                placeholder="projects/347934146406"
+                className="font-mono text-xs"
+                dir="ltr"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="gemini-tab-project-number" className="font-semibold text-xs">
+                رقم المشروع (Project Number):
+              </Label>
+              <Input
+                id="gemini-tab-project-number"
+                type="text"
+                value={geminiProjectNumber}
+                onChange={(e) => setGeminiProjectNumber(e.target.value)}
+                placeholder="347934146406"
+                className="font-mono text-xs"
+                dir="ltr"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="gemini-tab-model" className="font-semibold text-xs">
+                نموذج Gemini المعتمد (Model):
+              </Label>
+              <select
+                id="gemini-tab-model"
+                value={geminiModel}
+                onChange={(e) => setGeminiModel(e.target.value)}
+                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 font-mono text-xs shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                dir="ltr"
+              >
+                <option value="auto">auto (الاختيار التلقائي الذكي لأسرع نموذج شغال — موصى به)</option>
+                <option value="gemini-flash-lite-latest">gemini-flash-lite-latest (Fast Live ~1.2s)</option>
+                <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Live ~3.2s)</option>
+                <option value="gemini-3.5-flash">gemini-3.5-flash (Live ~7.4s)</option>
+                <option value="gemini-3.8-flash">gemini-3.8-flash</option>
+                <option value="gemini-3.1-pro-preview">gemini-3.1-pro-preview</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <Label htmlFor="gemini-tab-api-key" className="font-semibold text-xs">
+                  مفتاح Gemini API Key (X-goog-api-key):
+                </Label>
+                {isGeminiConfigured && (
+                  <Badge variant="outline" className="border-emerald-300 text-[10px] text-emerald-600">
+                    🔒 محفوظ ومحمي على الخادم
+                  </Badge>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <Input
+                  id="gemini-tab-api-key"
+                  type={showGeminiKey ? "text" : "password"}
+                  value={geminiApiKey}
+                  onChange={(e) => setGeminiApiKey(e.target.value)}
+                  placeholder={
+                    isGeminiConfigured
+                      ? `${serverSettings?.geminiAi?.apiKeyMask || "••••••••••••••••••••"} (محفوظ على الخادم — اتركه فارغاً للإبقاء عليه)`
+                      : "أدخل مفتاح Gemini API (مثال: AQ.Ab8RN6...)"
+                  }
+                  className="flex-1 font-mono text-xs"
+                  dir="ltr"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  onClick={() => setShowGeminiKey((prev) => !prev)}
+                  title={showGeminiKey ? "إخفاء المفتاح" : "إظهار المفتاح"}
+                >
+                  {showGeminiKey ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+                </Button>
+              </div>
+              <div className="text-[11px] text-muted-foreground">
+                يُرسل المفتاح من الخادم فقط ويُحفظ بشكل آمن في قاعدة البيانات.
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="font-semibold text-xs">نقطة النهاية النشطة (Active Gemini Endpoint):</Label>
+              <Input
+                type="text"
+                readOnly
+                value={`https://generativelanguage.googleapis.com/v1beta/models/${effectivePreviewModel}:generateContent`}
+                className="bg-muted/40 font-mono text-[11px] text-muted-foreground"
+                dir="ltr"
+              />
+              <div className="text-[11px] text-muted-foreground">
+                {geminiModel === "auto"
+                  ? "الوضع التلقائي يجرب أسرع نموذج عامل ويتخطى أي نموذج متعطل تلقائياً."
+                  : "بوابة الوكيل الداخلية في المتجر: POST /api/ai-agent"}
+              </div>
+            </div>
+          </div>
+
+          {/* Live Test Snapshot & Full Report Display */}
+          {(geminiTestSnapshot || geminiTestReport) && (
+            <div className="space-y-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4" dir="rtl">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5 font-bold text-emerald-700 text-xs dark:text-emerald-300">
+                  <Zap className="size-4" />
+                  <span>نتيجة الاختبار المباشر: التقارير الأخيرة لعدد الطلبيات والتقرير العام للمتجر</span>
+                  {geminiResolvedModel && (
+                    <Badge variant="outline" className="border-emerald-500/40 font-mono text-[10px]">
+                      {geminiResolvedModel}
+                      {geminiTestSnapshot?.latencyMs ? ` • ${geminiTestSnapshot.latencyMs}ms` : ""}
+                    </Badge>
+                  )}
+                </div>
+                {geminiTestReport && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleCopyReport}
+                    className="h-7 gap-1 text-[11px]"
+                  >
+                    {copiedReport ? <Check className="size-3 text-emerald-600" /> : <Copy className="size-3" />}
+                    <span>{copiedReport ? "تم نسخ التقرير" : "نسخ التقرير"}</span>
+                  </Button>
+                )}
+              </div>
+
+              {geminiTestSnapshot && (
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-6">
+                  <div className="rounded-lg border bg-background/80 p-2.5">
+                    <div className="text-[10px] text-muted-foreground">إجمالي الطلبيات</div>
+                    <div className="font-extrabold font-mono text-sm">{geminiTestSnapshot.totalOrders}</div>
+                  </div>
+                  <div className="rounded-lg border bg-background/80 p-2.5">
+                    <div className="text-[10px] text-muted-foreground">مسلّمة (Delivered)</div>
+                    <div className="font-extrabold font-mono text-emerald-600 text-sm">
+                      {geminiTestSnapshot.statusCounts.delivered}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border bg-background/80 p-2.5">
+                    <div className="text-[10px] text-muted-foreground">قيد الانتظار / مؤكدة</div>
+                    <div className="font-extrabold font-mono text-amber-600 text-sm">
+                      {geminiTestSnapshot.statusCounts.pending + geminiTestSnapshot.statusCounts.confirmed}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border bg-background/80 p-2.5">
+                    <div className="text-xs text-muted-foreground">مشحونة</div>
+                    <div className="font-extrabold font-mono text-info-foreground dark:text-info text-sm">
+                      {geminiTestSnapshot.statusCounts.shipped}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border bg-background/80 p-2.5">
+                    <div className="text-[10px] text-muted-foreground">المبيعات المحصّلة</div>
+                    <div className="font-extrabold font-mono text-emerald-600 text-sm">
+                      {geminiTestSnapshot.deliveredRevenueDzd.toLocaleString("fr-DZ")} د.ج
+                    </div>
+                  </div>
+                  <div className="rounded-lg border bg-background/80 p-2.5">
+                    <div className="text-[10px] text-muted-foreground">شحنات Redex</div>
+                    <div className="font-extrabold font-mono text-sm">{geminiTestSnapshot.redexTrackedCount}</div>
+                  </div>
+                </div>
+              )}
+
+              {geminiTestReport && (
+                <div className="whitespace-pre-wrap rounded-lg border bg-background/90 p-3.5 font-sans text-foreground text-xs leading-relaxed">
+                  {geminiTestReport}
+                </div>
+              )}
+            </div>
+          )}
+        </CardContent>
+
+        <CardFooter className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleSaveGeminiAi}
+              disabled={geminiSaving}
+              className="h-8 gap-1.5 bg-emerald-600 text-white text-xs hover:bg-emerald-700"
+            >
+              {geminiSaving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
+              <span>حفظ إعدادات SPEAR DZ Agent AI</span>
+            </Button>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleTestGeminiAiReport}
+              disabled={geminiTesting || (!isGeminiConfigured && !geminiApiKey.trim())}
+              className="h-8 gap-1.5 border-emerald-500/40 text-emerald-700 text-xs hover:bg-emerald-500/10 dark:text-emerald-300"
+            >
+              {geminiTesting ? <Loader2 className="size-3.5 animate-spin" /> : <Zap className="size-3.5" />}
+              <span>اختبار التقارير الأخيرة لعدد الطلبيات والتقارير العامة للمتجر</span>
+            </Button>
+          </div>
+
+          {isGeminiConfigured && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={handleClearGeminiKey}
+              disabled={geminiSaving}
+              className="h-8 gap-1.5 text-destructive text-xs hover:bg-destructive/10 hover:text-destructive"
+            >
+              <Trash2 className="size-3.5" />
+              <span>مسح مفتاح API</span>
+            </Button>
+          )}
+        </CardFooter>
+      </Card>
+
+      <ImageStudioProviderCard
+        value={imageStudioConfig}
+        saving={imageStudioSaving}
+        feedback={imageStudioFeedback}
+        onSave={handleSaveImageStudioConfig}
+        onClearSecret={handleClearImageStudioSecret}
+      />
+    </div>
+  );
+
+  const appsGatewayNode = (
+    <AppsExtensionsHub
+      config={appsConfig}
+      saving={appsSaving}
+      testingWebhook={appsWebhookTesting}
+      feedback={appsFeedback}
+      onSave={handleSaveAppsExtensions}
+      onTestWebhook={handleTestAppsWebhook}
+      onClearWebhookSecret={handleClearAppsWebhookSecret}
+      showProtectionCard={false}
+    />
+  );
+
+  const renderGatewayBody = (id: GatewayId): React.ReactNode => {
+    switch (id) {
+      case "whatsapp":
+        return whatsappGatewayNode;
+      case "telegram":
+        return telegramGatewayNode;
+      case "meta":
+        return metaGatewayNode;
+      case "tiktok":
+        return tiktokGatewayNode;
+      case "delivery":
+        return deliveryGatewayNode;
+      case "ai":
+        return aiGatewayNode;
+      case "apps":
+        return appsGatewayNode;
+      default:
+        return metaGatewayNode;
+    }
+  };
+
+  if (mode === "gateways") {
+    return (
+      <div className="space-y-4" dir="rtl">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-muted-foreground text-xs">
+            مساحة موحّدة لكل بوابات الربط الخارجية — WhatsApp، Telegram، Meta، TikTok، شركات التوصيل، والذكاء الاصطناعي.
+          </div>
+          <div className="flex items-center gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={fetchSettings} disabled={loading}>
+              <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
+              <span>تحديث الحالة</span>
+            </Button>
+            <Button
+              nativeButton={false}
+              render={<Link href="/dashboard/settings" />}
+              variant="ghost"
+              size="sm"
+              className="text-xs"
+            >
+              ← إعدادات المتجر والمظهر
+            </Button>
+          </div>
+        </div>
+
+        <GatewaysMatrixHub
+          gateways={gatewayCards}
+          activeGateway={activeGateway}
+          onOpenGateway={handleOpenGateway}
+          renderGatewayBody={renderGatewayBody}
+        />
+      </div>
+    );
+  }
+
+  const storeTabs: ReadonlyArray<{ id: StoreTabId; label: string }> = [
+    { id: "general", label: "هوية المتجر" },
+    { id: "theme", label: "المظهر وقالب سبري" },
+    { id: "conversion", label: "التحويل والعروض" },
+    { id: "security", label: "البوابات والأمان" },
+  ];
+
+  const handleStoreTabChange = (value: string) => {
+    const nextTab = resolveStoreTabId(value);
+    setActiveStoreTab(nextTab);
+    router.replace(nextTab === "general" ? "/dashboard/settings" : `/dashboard/settings?tab=${nextTab}`, {
+      scroll: false,
+    });
+  };
+
+  return (
+    <Tabs value={activeStoreTab} onValueChange={handleStoreTabChange} className="flex flex-col gap-6" dir="rtl">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
+        <nav aria-label="أقسام إعدادات المتجر">
+          <TabsList variant="line" className="flex h-auto flex-row justify-start gap-2 border-0 bg-transparent p-0">
+            {storeTabs.map((tab) => (
+              <TabsTrigger
+                key={tab.id}
+                value={tab.id}
+                className="flex-none justify-start gap-2 rounded-lg border-0 px-3 py-2 font-medium text-muted-foreground text-sm after:hidden data-active:bg-muted/70 data-active:text-foreground"
+              >
+                <span>{tab.label}</span>
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </nav>
+
+        <div className="flex items-center gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={fetchSettings} disabled={loading}>
+            <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
+            <span>تحديث الحالة</span>
+          </Button>
+          <Button
+            nativeButton={false}
+            render={<Link href="/dashboard/gateways" />}
+            variant="outline"
+            size="sm"
+            className="gap-1.5 text-xs"
+          >
+            <Cable className="size-3.5" aria-hidden="true" />
+            <span>بوابات الربط ({gatewayCards.filter((g) => g.state === "connected").length}/7)</span>
+          </Button>
+        </div>
+      </div>
+
+      <div className="min-w-0">
+        <TabsContent value="general" className="mt-0">
+          {storeGeneralNode}
+        </TabsContent>
+
+        <TabsContent value="theme" className="mt-0">
+          {storeThemeNode}
+        </TabsContent>
+
+        <TabsContent value="conversion" className="mt-0 space-y-4">
+          <UpsellSettingsPanel
+            upsell={upsellConfig}
+            saving={waUpsellSaving}
+            feedback={upsellFeedback}
+            onSave={handleSaveUpsellOnly}
+          />
+          <Card className="border-dashed">
+            <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4 text-xs">
+              <div className="space-y-0.5">
+                <div className="font-semibold text-foreground">رسائل التأكيد والواتساب الآلي</div>
+                <div className="text-muted-foreground">
+                  تم فصل إعدادات أتمتة واتساب و Meta Cloud API في مسارها المستقل داخل بوابات الربط لسهولة الإدارة.
+                </div>
+              </div>
+              <Button
+                nativeButton={false}
+                render={<Link href="/dashboard/gateways?gw=whatsapp" />}
+                variant="outline"
+                size="sm"
+                className="gap-1.5 text-xs"
+              >
+                فتح بوابة واتساب ←
+              </Button>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="security" className="mt-0 space-y-4">
+          <StoreProtectionCard
+            config={appsConfig}
+            saving={appsSaving}
+            feedback={appsFeedback}
+            onSave={handleSaveAppsExtensions}
+          />
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 font-bold text-base">
+                <ShieldCheck className="size-4 text-primary" aria-hidden="true" />
+                <span>ملخص حالة البوابات والأمان</span>
+              </CardTitle>
+              <CardDescription className="text-xs">
+                كل بوابات الربط والمفاتيح المشفرة و Webhooks معزولة في صفحة البوابات الموحدة لمنع التشتت وتكرار الحقول.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4 text-xs">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {gatewayCards.map((gw) => (
+                  <Link
+                    key={gw.id}
+                    href={gatewayHref(gw.id)}
+                    className="flex items-center justify-between rounded-xl border bg-card p-3 transition-colors hover:border-primary/40 hover:bg-muted/30"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="font-bold text-foreground">{gw.title}</div>
+                      <div className="text-[11px] text-muted-foreground">{gw.metaLabel}</div>
                     </div>
                     <Badge
                       variant="outline"
                       className={
-                        tgVerifiedReadyToSave
-                          ? "border-emerald-400 bg-emerald-50 text-[10px] text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
-                          : "text-[10px]"
+                        gw.state === "connected"
+                          ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                          : "text-muted-foreground"
                       }
                     >
-                      {tgVerifiedReadyToSave ? "✓ تم الفحص — جاهز للحفظ" : "تنسيق SPEAR DZ الرسمي"}
+                      {gw.statusLabel ?? (gw.state === "connected" ? "متصل" : "مراجعة")}
                     </Badge>
-                  </div>
-                  {tgAlertPreview ? (
-                    <pre className="whitespace-pre-wrap break-words rounded-lg bg-slate-900 p-3 font-mono text-[11px] text-slate-100 leading-relaxed dark:bg-muted dark:text-foreground">
-                      {tgAlertPreview}
-                    </pre>
-                  ) : (
-                    <div className="rounded-lg bg-slate-900 p-3 font-mono text-[11px] text-slate-100 leading-relaxed dark:bg-muted dark:text-foreground">
-                      ⚡ طلب جديد — SPEAR DZ: عرض النخبة 5 في 1 (PACK HIGH-TECH 5 EN 1 — 20,400 د.ج)
-                      <br />
-                      ━━━━━━━━━━━━━━━━━━
-                      <br />🆔 رقم الطلب: SPDZ-20400
-                      <br />👤 الاسم الكامل: أمين بن علي
-                      <br />📱 رقم الهاتف: 0550123456
-                      <br />📍 الولاية والبلدية: 16 - الجزائر العاصمة — باب الزوار
-                      <br />🚚 نوع التوصيل: توصيل للمكتب (Stop Desk)
-                      <br />📦 العرض والكمية: 1 قطعة — عرض النخبة 5 في 1 (PACK HIGH-TECH 5 EN 1)
-                      <br />💵 سعر العرض: 20,400 د.ج · 🚚 التوصيل: 450 د.ج
-                      <br />
-                      ━━━━━━━━━━━━━━━━━━
-                      <br />💰 المجموع الكلي (COD): 20,850 د.ج
-                      <br />👉 {(process.env.NEXT_PUBLIC_APP_URL || "https://speardz.vercel.app").replace(/\/+$/, "")}
-                      /dashboard/orders?orderId=SPDZ-20400
-                    </div>
-                  )}
-                </div>
-
-                {serverSettings?.telegram?.updatedAt && (
-                  <div className="text-[10px] text-muted-foreground">
-                    آخر تحديث: {new Date(serverSettings.telegram.updatedAt).toLocaleString("ar-DZ")}
-                  </div>
-                )}
-              </CardContent>
-              <CardFooter className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    size="sm"
-                    onClick={handleSaveTelegram}
-                    disabled={tgSaving}
-                    className={`h-8 gap-1.5 text-white text-xs ${
-                      tgVerifiedReadyToSave ? "bg-emerald-600 hover:bg-emerald-700" : "bg-blue-600 hover:bg-blue-700"
-                    }`}
-                  >
-                    {tgSaving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
-                    <span>{tgVerifiedReadyToSave ? "حفظ إعدادات تيليجرام بعد الفحص" : "حفظ إعدادات تيليجرام"}</span>
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={handleSendTestTelegramAlert}
-                    disabled={
-                      tgSendingTestAlert ||
-                      (!tgBotToken.trim() && !isTgConfigured && !serverSettings?.telegram?.hasBotToken) ||
-                      !tgChatId.trim()
-                    }
-                    className="h-8 gap-1.5 text-xs"
-                  >
-                    {tgSendingTestAlert ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
-                    <span>إرسال إشعار تجريبي</span>
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={handleTestTelegram}
-                    disabled={tgTesting}
-                    className="h-8 gap-1.5 text-xs"
-                  >
-                    {tgTesting ? <Loader2 className="size-3.5 animate-spin" /> : <Zap className="size-3.5" />}
-                    <span>فحص اتصال البوت (getMe)</span>
-                  </Button>
-                </div>
-                {isTgConfigured && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={handleClearTelegram}
-                    disabled={tgSaving}
-                    className="h-8 gap-1.5 text-destructive text-xs hover:bg-destructive/10 hover:text-destructive"
-                  >
-                    <Trash2 className="size-3.5" />
-                    <span>مسح التوكن</span>
-                  </Button>
-                )}
-              </CardFooter>
-            </Card>
-
-            <WhatsAppUpsellSettingsCard
-              whatsapp={whatsappConfig}
-              upsell={upsellConfig}
-              saving={waUpsellSaving}
-              feedback={waUpsellFeedback}
-              onSave={handleSaveWaUpsell}
-              onClearCloudToken={handleClearWaCloudToken}
-              onRefreshSettings={fetchSettings}
-            />
-          </div>
-        </TabsContent>
-
-        <TabsContent value="couriers" className="mt-0 space-y-4">
-          <div className="space-y-4">
-            <MultiCourierManagerCard />
-          </div>
-        </TabsContent>
-
-        <TabsContent value="store" className="mt-0 space-y-6">
-          <div className="flex justify-end">
-            <Button variant="outline" size="sm" onClick={fetchSettings} disabled={loading}>
-              <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
-              تحديث الحالة
-            </Button>
-          </div>
-          <div className="flex flex-col gap-4">
-            <Card>
-              <CardHeader className="items-center text-center">
-                <CardTitle className="flex items-center justify-center gap-2 font-bold text-base">
-                  <Globe className="size-4 text-primary" />
-                  هوية المتجر والإعدادات العامة
-                </CardTitle>
-                <CardDescription className="text-xs">الاسم التجاري، الشعار، ولغة الواجهة.</CardDescription>
-              </CardHeader>
-              <CardContent className="mx-auto flex w-full max-w-3xl flex-col gap-5 text-xs">
-                <div className="mx-auto flex w-full max-w-xl flex-col items-center gap-3 rounded-xl border bg-card p-4 text-center">
-                  <Label htmlFor="store-brand-name" className="font-semibold text-muted-foreground">
-                    اسم المتجر
-                  </Label>
-                  <Input
-                    id="store-brand-name"
-                    value={brandName}
-                    onChange={(e) => setBrandName(e.target.value)}
-                    className="h-8 font-bold text-sm"
-                  />
-                  <div className="grid w-full gap-2 sm:grid-cols-2">
-                    <select
-                      aria-label="لغة المتجر"
-                      value={storeLanguage}
-                      onChange={(e) => setStoreLanguage(e.target.value as "ar" | "fr" | "en")}
-                      className="h-8 rounded-md border bg-background px-2 text-xs"
-                    >
-                      <option value="ar">العربية</option>
-                      <option value="fr">Français</option>
-                      <option value="en">English</option>
-                    </select>
-                    <select
-                      aria-label="وضع لغة المتجر"
-                      value={languageMode}
-                      onChange={(e) => setLanguageMode(e.target.value as "fixed" | "device")}
-                      className="h-8 rounded-md border bg-background px-2 text-xs"
-                    >
-                      <option value="fixed">الإبقاء على لغة المتجر</option>
-                      <option value="device">حسب لغة جهاز الزبون</option>
-                    </select>
-                  </div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="h-8 text-xs"
-                    onClick={() =>
-                      void callSettingsApi({
-                        action: "save",
-                        store: { brandName: brandName.trim() || "SPEAR DZ", language: storeLanguage, languageMode },
-                      }).then(() => fetchSettings())
-                    }
-                  >
-                    حفظ الاسم واللغة
-                  </Button>
-                </div>
-
-                <div className="mx-auto flex w-full max-w-xl flex-col items-center gap-3 rounded-xl border bg-card p-4 text-center">
-                  <div className="flex items-center justify-center gap-2 font-semibold text-foreground">
-                    <ImageIcon className="size-4 text-primary" />
-                    <span>شعار المتجر</span>
-                    {storeLogoSaving && <Loader2 className="size-3.5 animate-spin text-primary" />}
-                  </div>
-
-                  {logoFeedback && (
-                    <Alert variant={logoFeedback.type === "error" ? "destructive" : "default"} className="py-2 text-xs">
-                      <AlertDescription>{logoFeedback.message}</AlertDescription>
-                    </Alert>
-                  )}
-
-                  <div className="flex w-full flex-col items-center gap-3 pt-1">
-                    <div className="flex h-16 w-36 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-background p-2 shadow-xs">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={storeLogoUrl} alt="شعار المتجر" className="h-full w-full object-contain" />
-                    </div>
-                    <div className="flex w-full flex-col items-center gap-2">
-                      <div className="flex w-full items-center gap-2">
-                        <Input
-                          type="text"
-                          value={storeLogoUrl}
-                          onChange={(e) => setStoreLogoUrl(e.target.value)}
-                          placeholder="مسار الشعار: /images/spear-logo.png أو رابط كامل"
-                          className="h-8 font-mono text-xs"
-                          dir="ltr"
-                        />
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handleSaveLogo()}
-                          disabled={storeLogoSaving || logoUploading}
-                          className="h-8 shrink-0 text-xs"
-                        >
-                          حفظ
-                        </Button>
-                      </div>
-                      <div className="flex w-full flex-col items-center gap-2">
-                        <div className="w-full">
-                          <FileDropzone
-                            target="logo"
-                            folder="branding"
-                            multiple={false}
-                            density="compact"
-                            accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
-                            idleTitle="اسحب الشعار وأفلته هنا، أو اضغط للاختيار"
-                            idleHint="PNG, JPG, WebP — يُحفظ في media.spear-dz.com/branding/"
-                            prepareFile={prepareLogoFile}
-                            onBusyChange={setLogoUploading}
-                            onUploaded={(result) => {
-                              if (result.url) setStoreLogoUrl(result.url);
-                              setLogoFeedback({
-                                type: "success",
-                                message: "تم رفع الشعار إلى media.spear-dz.com/branding/ وتطبيقه بنجاح.",
-                              });
-                              void fetchSettings();
-                            }}
-                            onRemoved={() => {
-                              setLogoFeedback(null);
-                            }}
-                          />
-                        </div>
-                        <div className="flex flex-wrap items-center justify-center gap-2">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setLogoPickerOpen(true)}
-                            disabled={storeLogoSaving || logoUploading}
-                            className="h-7 gap-1.5 text-xs"
-                          >
-                            <ImageIcon className="size-3" />
-                            <span>من مكتبة الوسائط</span>
-                          </Button>
-                          <a href="/dashboard/media" className="text-xs text-primary hover:underline">
-                            مكتبة الوسائط ←
-                          </a>
-                        </div>
-                      </div>
-                      <MediaPickerDialog
-                        open={logoPickerOpen}
-                        onOpenChange={setLogoPickerOpen}
-                        multiple={false}
-                        defaultFolder="branding"
-                        onSelect={(urls) => {
-                          if (urls[0]) void handleSaveLogo(urls[0]);
-                        }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-          <div className="space-y-4">
-            <ThemeFormCustomizerCard
-              themeTemplate={themeTemplate}
-              spreeTheme={spreeTheme}
-              saving={themeSaving}
-              feedback={themeFeedback}
-              onSave={handleSaveThemeConfig}
-            />
-          </div>
-          <div className="space-y-4">
-            <Card className="border-emerald-500/30 shadow-xs">
-              <CardHeader className="pb-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="space-y-1">
-                    <CardTitle className="flex items-center gap-2 font-bold text-base">
-                      <Bot className="size-4 text-emerald-600" />
-                      <span>إعدادات الذكاء الاصطناعي — {geminiName || "SPEAR DZ Agent AI"}</span>
-                    </CardTitle>
-                    <CardDescription className="text-xs">
-                      إدارة محرك الذكاء الاصطناعي المرتبط بنافذة المحادثة الذكية مع توجيه تلقائي لأسرع نموذج متاح وتوقف
-                      آمن عند الانقطاع.
-                    </CardDescription>
-                  </div>
-                </div>
-              </CardHeader>
-
-              <CardContent className="space-y-4 text-xs">
-                {geminiFeedback && (
-                  <Alert variant={geminiFeedback.type === "error" ? "destructive" : "default"} className="py-2.5">
-                    {geminiFeedback.type === "error" ? (
-                      <AlertCircle className="size-4" />
-                    ) : (
-                      <CheckCircle2 className="size-4" />
-                    )}
-                    <AlertTitle className="font-bold text-xs">
-                      {geminiFeedback.type === "error" ? "تنبيه" : "نتيجة العملية"}
-                    </AlertTitle>
-                    <AlertDescription className="mt-0.5 text-xs">{geminiFeedback.message}</AlertDescription>
-                  </Alert>
-                )}
-
-                <div className="flex items-center justify-between rounded-xl border bg-muted/20 p-3.5">
-                  <div className="space-y-0.5">
-                    <Label htmlFor="gemini-tab-toggle" className="cursor-pointer font-bold text-xs">
-                      تفعيل وكيل الذكاء الاصطناعي ({geminiName || "SPEAR DZ Agent AI"}) في لوحة التحكم
-                    </Label>
-                    <div className="text-[11px] text-muted-foreground">
-                      إظهار بطاقة المحادثة الذكية العائمة وتمكين الاستعلام المباشر عن الطلبيات والتقارير عبر Google
-                      Gemini API.
-                    </div>
-                  </div>
-                  <Switch id="gemini-tab-toggle" checked={geminiEnabled} onCheckedChange={setGeminiEnabled} />
-                </div>
-
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="gemini-tab-name" className="font-semibold text-xs">
-                      اسم الوكيل (Name):
-                    </Label>
-                    <Input
-                      id="gemini-tab-name"
-                      type="text"
-                      value={geminiName}
-                      onChange={(e) => setGeminiName(e.target.value)}
-                      placeholder="SPEAR DZ Agent AI"
-                      className="font-medium text-xs"
-                      dir="ltr"
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <Label htmlFor="gemini-tab-project-name" className="font-semibold text-xs">
-                      اسم المشروع (Project Name):
-                    </Label>
-                    <Input
-                      id="gemini-tab-project-name"
-                      type="text"
-                      value={geminiProjectName}
-                      onChange={(e) => setGeminiProjectName(e.target.value)}
-                      placeholder="projects/347934146406"
-                      className="font-mono text-xs"
-                      dir="ltr"
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <Label htmlFor="gemini-tab-project-number" className="font-semibold text-xs">
-                      رقم المشروع (Project Number):
-                    </Label>
-                    <Input
-                      id="gemini-tab-project-number"
-                      type="text"
-                      value={geminiProjectNumber}
-                      onChange={(e) => setGeminiProjectNumber(e.target.value)}
-                      placeholder="347934146406"
-                      className="font-mono text-xs"
-                      dir="ltr"
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <Label htmlFor="gemini-tab-model" className="font-semibold text-xs">
-                      نموذج Gemini المعتمد (Model):
-                    </Label>
-                    <select
-                      id="gemini-tab-model"
-                      value={geminiModel}
-                      onChange={(e) => setGeminiModel(e.target.value)}
-                      className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 font-mono text-xs shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                      dir="ltr"
-                    >
-                      <option value="auto">auto (الاختيار التلقائي الذكي لأسرع نموذج شغال — موصى به)</option>
-                      <option value="gemini-flash-lite-latest">gemini-flash-lite-latest (Fast Live ~1.2s)</option>
-                      <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Live ~3.2s)</option>
-                      <option value="gemini-3.5-flash">gemini-3.5-flash (Live ~7.4s)</option>
-                      <option value="gemini-3.8-flash">gemini-3.8-flash</option>
-                      <option value="gemini-3.1-pro-preview">gemini-3.1-pro-preview</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <Label htmlFor="gemini-tab-api-key" className="font-semibold text-xs">
-                        مفتاح Gemini API Key (X-goog-api-key):
-                      </Label>
-                      {isGeminiConfigured && (
-                        <Badge variant="outline" className="border-emerald-300 text-[10px] text-emerald-600">
-                          🔒 محفوظ ومحمي على الخادم
-                        </Badge>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Input
-                        id="gemini-tab-api-key"
-                        type={showGeminiKey ? "text" : "password"}
-                        value={geminiApiKey}
-                        onChange={(e) => setGeminiApiKey(e.target.value)}
-                        placeholder={
-                          isGeminiConfigured
-                            ? `${serverSettings?.geminiAi?.apiKeyMask || "••••••••••••••••••••"} (محفوظ على الخادم — اتركه فارغاً للإبقاء عليه)`
-                            : "أدخل مفتاح Gemini API (مثال: AQ.Ab8RN6...)"
-                        }
-                        className="flex-1 font-mono text-xs"
-                        dir="ltr"
-                      />
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="icon"
-                        onClick={() => setShowGeminiKey((prev) => !prev)}
-                        title={showGeminiKey ? "إخفاء المفتاح" : "إظهار المفتاح"}
-                      >
-                        {showGeminiKey ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-                      </Button>
-                    </div>
-                    <div className="text-[11px] text-muted-foreground">
-                      يُرسل المفتاح من الخادم فقط ويُحفظ بشكل آمن في قاعدة البيانات.
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <Label className="font-semibold text-xs">نقطة النهاية النشطة (Active Gemini Endpoint):</Label>
-                    <Input
-                      type="text"
-                      readOnly
-                      value={`https://generativelanguage.googleapis.com/v1beta/models/${effectivePreviewModel}:generateContent`}
-                      className="bg-muted/40 font-mono text-[11px] text-muted-foreground"
-                      dir="ltr"
-                    />
-                    <div className="text-[11px] text-muted-foreground">
-                      {geminiModel === "auto"
-                        ? "الوضع التلقائي يجرب أسرع نموذج عامل ويتخطى أي نموذج متعطل تلقائياً."
-                        : "بوابة الوكيل الداخلية في المتجر: POST /api/ai-agent"}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Live Test Snapshot & Full Report Display */}
-                {(geminiTestSnapshot || geminiTestReport) && (
-                  <div className="space-y-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4" dir="rtl">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-1.5 font-bold text-emerald-700 text-xs dark:text-emerald-300">
-                        <Zap className="size-4" />
-                        <span>نتيجة الاختبار المباشر: التقارير الأخيرة لعدد الطلبيات والتقرير العام للمتجر</span>
-                        {geminiResolvedModel && (
-                          <Badge variant="outline" className="border-emerald-500/40 font-mono text-[10px]">
-                            {geminiResolvedModel}
-                            {geminiTestSnapshot?.latencyMs ? ` • ${geminiTestSnapshot.latencyMs}ms` : ""}
-                          </Badge>
-                        )}
-                      </div>
-                      {geminiTestReport && (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={handleCopyReport}
-                          className="h-7 gap-1 text-[11px]"
-                        >
-                          {copiedReport ? <Check className="size-3 text-emerald-600" /> : <Copy className="size-3" />}
-                          <span>{copiedReport ? "تم نسخ التقرير" : "نسخ التقرير"}</span>
-                        </Button>
-                      )}
-                    </div>
-
-                    {geminiTestSnapshot && (
-                      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-6">
-                        <div className="rounded-lg border bg-background/80 p-2.5">
-                          <div className="text-[10px] text-muted-foreground">إجمالي الطلبيات</div>
-                          <div className="font-extrabold font-mono text-sm">{geminiTestSnapshot.totalOrders}</div>
-                        </div>
-                        <div className="rounded-lg border bg-background/80 p-2.5">
-                          <div className="text-[10px] text-muted-foreground">مسلّمة (Delivered)</div>
-                          <div className="font-extrabold font-mono text-emerald-600 text-sm">
-                            {geminiTestSnapshot.statusCounts.delivered}
-                          </div>
-                        </div>
-                        <div className="rounded-lg border bg-background/80 p-2.5">
-                          <div className="text-[10px] text-muted-foreground">قيد الانتظار / مؤكدة</div>
-                          <div className="font-extrabold font-mono text-amber-600 text-sm">
-                            {geminiTestSnapshot.statusCounts.pending + geminiTestSnapshot.statusCounts.confirmed}
-                          </div>
-                        </div>
-                        <div className="rounded-lg border bg-background/80 p-2.5">
-                          <div className="text-xs text-muted-foreground">مشحونة</div>
-                          <div className="font-extrabold font-mono text-info-foreground dark:text-info text-sm">
-                            {geminiTestSnapshot.statusCounts.shipped}
-                          </div>
-                        </div>
-                        <div className="rounded-lg border bg-background/80 p-2.5">
-                          <div className="text-[10px] text-muted-foreground">المبيعات المحصّلة</div>
-                          <div className="font-extrabold font-mono text-emerald-600 text-sm">
-                            {geminiTestSnapshot.deliveredRevenueDzd.toLocaleString("fr-DZ")} د.ج
-                          </div>
-                        </div>
-                        <div className="rounded-lg border bg-background/80 p-2.5">
-                          <div className="text-[10px] text-muted-foreground">شحنات Redex</div>
-                          <div className="font-extrabold font-mono text-sm">{geminiTestSnapshot.redexTrackedCount}</div>
-                        </div>
-                      </div>
-                    )}
-
-                    {geminiTestReport && (
-                      <div className="whitespace-pre-wrap rounded-lg border bg-background/90 p-3.5 font-sans text-foreground text-xs leading-relaxed">
-                        {geminiTestReport}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </CardContent>
-
-              <CardFooter className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={handleSaveGeminiAi}
-                    disabled={geminiSaving}
-                    className="h-8 gap-1.5 bg-emerald-600 text-white text-xs hover:bg-emerald-700"
-                  >
-                    {geminiSaving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
-                    <span>حفظ إعدادات SPEAR DZ Agent AI</span>
-                  </Button>
-
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={handleTestGeminiAiReport}
-                    disabled={geminiTesting || (!isGeminiConfigured && !geminiApiKey.trim())}
-                    className="h-8 gap-1.5 border-emerald-500/40 text-emerald-700 text-xs hover:bg-emerald-500/10 dark:text-emerald-300"
-                  >
-                    {geminiTesting ? <Loader2 className="size-3.5 animate-spin" /> : <Zap className="size-3.5" />}
-                    <span>اختبار التقارير الأخيرة لعدد الطلبيات والتقارير العامة للمتجر</span>
-                  </Button>
-                </div>
-
-                {isGeminiConfigured && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={handleClearGeminiKey}
-                    disabled={geminiSaving}
-                    className="h-8 gap-1.5 text-destructive text-xs hover:bg-destructive/10 hover:text-destructive"
-                  >
-                    <Trash2 className="size-3.5" />
-                    <span>مسح مفتاح API</span>
-                  </Button>
-                )}
-              </CardFooter>
-            </Card>
-
-            <ImageStudioProviderCard
-              value={imageStudioConfig}
-              saving={imageStudioSaving}
-              feedback={imageStudioFeedback}
-              onSave={handleSaveImageStudioConfig}
-              onClearSecret={handleClearImageStudioSecret}
-            />
-          </div>
-          <div className="space-y-4">
-            <AppsExtensionsHub
-              config={appsConfig}
-              saving={appsSaving}
-              testingWebhook={appsWebhookTesting}
-              feedback={appsFeedback}
-              onSave={handleSaveAppsExtensions}
-              onTestWebhook={handleTestAppsWebhook}
-              onClearWebhookSecret={handleClearAppsWebhookSecret}
-            />
-          </div>
+                  </Link>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
         </TabsContent>
       </div>
     </Tabs>

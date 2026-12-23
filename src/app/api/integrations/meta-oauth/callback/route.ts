@@ -33,8 +33,8 @@ function redirectToSettings(
   params: { target: MetaOAuthTarget; status: "connected" | "error"; reason?: string },
 ): NextResponse {
   const origin = resolveCanonicalAppOrigin(request);
-  const url = new URL("/dashboard/settings/", origin);
-  url.searchParams.set("tab", params.target === "whatsapp" ? "telegram" : "meta");
+  const url = new URL("/dashboard/gateways/", origin);
+  url.searchParams.set("gw", params.target === "whatsapp" ? "whatsapp" : "meta");
   url.searchParams.set("meta_oauth", params.status === "connected" ? `${params.target}_connected` : "error");
   if (params.reason) {
     url.searchParams.set("meta_oauth_reason", params.reason);

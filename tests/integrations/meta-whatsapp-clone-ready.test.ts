@@ -203,6 +203,73 @@ function runTests() {
     "WhatsApp OAuth discovery prefers real production number (+213...) over Meta Test Number (+1 555...)",
   );
 
+  // 9. Gateways vs Store Settings Information Architecture separation & isolated panels
+  const gatewaysPageSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/app/(main)/dashboard/gateways/page.tsx"),
+    "utf8",
+  );
+  const settingsPageSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/app/(main)/dashboard/settings/page.tsx"),
+    "utf8",
+  );
+  const settingsIntegrationsSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/app/(main)/dashboard/settings/settings-integrations.tsx"),
+    "utf8",
+  );
+  const waPanelSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/app/(main)/dashboard/settings/_components/whatsapp-gateway-panel.tsx"),
+    "utf8",
+  );
+  const tgPanelSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/app/(main)/dashboard/settings/_components/telegram-gateway-panel.tsx"),
+    "utf8",
+  );
+  const upsellPanelSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/app/(main)/dashboard/settings/_components/upsell-settings-panel.tsx"),
+    "utf8",
+  );
+  const sidebarSrc = fs.readFileSync(path.join(process.cwd(), "src/navigation/sidebar/sidebar-items.ts"), "utf8");
+  const oauthCallbackSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/app/api/integrations/meta-oauth/callback/route.ts"),
+    "utf8",
+  );
+  const tiktokCallbackSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/app/api/integrations/tiktok/callback/route.ts"),
+    "utf8",
+  );
+  const navMainSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/app/(main)/dashboard/_components/sidebar/nav-main.tsx"),
+    "utf8",
+  );
+  const protectionCardSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/app/(main)/dashboard/settings/_components/store-protection-card.tsx"),
+    "utf8",
+  );
+  const gatewayContractSrc = fs.readFileSync(path.join(process.cwd(), "src/lib/navigation/gateways.ts"), "utf8");
+
+  verify(
+    gatewaysPageSrc.includes('mode="gateways"') &&
+      settingsPageSrc.includes('mode="settings"') &&
+      settingsIntegrationsSrc.includes("WhatsAppGatewayPanel") &&
+      settingsIntegrationsSrc.includes("TelegramGatewayPanel") &&
+      settingsIntegrationsSrc.includes("UpsellSettingsPanel") &&
+      settingsIntegrationsSrc.includes("StoreProtectionCard") &&
+      settingsIntegrationsSrc.includes("هوية المتجر") &&
+      settingsIntegrationsSrc.includes("المظهر وقالب سبري") &&
+      settingsIntegrationsSrc.includes("التحويل والعروض") &&
+      settingsIntegrationsSrc.includes("البوابات والأمان") &&
+      waPanelSrc.includes("إزالة الحساب المربوط") &&
+      tgPanelSrc.includes("SPEAR DZ") &&
+      upsellPanelSrc.includes("1-Click Upsell") &&
+      protectionCardSrc.includes("blockVpnProxyCheckouts") &&
+      sidebarSrc.includes('url: "/dashboard/gateways"') &&
+      navMainSrc.includes('searchParams.get("tab") !== "theme"') &&
+      oauthCallbackSrc.includes("/dashboard/gateways/") &&
+      tiktokCallbackSrc.includes("/dashboard/gateways/") &&
+      gatewayContractSrc.includes("GATEWAY_IDS"),
+    "Gateways hub & Store settings IA split cleanly across route, sidebar, OAuth callbacks, and isolated panels",
+  );
+
   console.log(`\nPASSED ALL ${passed} TESTS`);
 }
 

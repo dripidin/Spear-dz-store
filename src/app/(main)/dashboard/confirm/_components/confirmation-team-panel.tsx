@@ -20,7 +20,10 @@ import {
   Users,
 } from "lucide-react";
 
+import { OperationalPageHeader } from "@/app/(main)/dashboard/_components/operational-page-header";
 import { OrderMoneyReports } from "@/components/reports/order-money-reports";
+import { Badge as ReuiBadge } from "@/components/reui/badge";
+import { Frame, FramePanel } from "@/components/reui/frame";
 import { TeamAdminBlockChat } from "@/components/team/team-admin-chat";
 import type { TeamChatMessageItem } from "@/components/team/team-chat-thread";
 import { Badge } from "@/components/ui/badge";
@@ -292,66 +295,74 @@ export function ConfirmationTeamPanel() {
 
   return (
     <div className="space-y-6" dir="rtl">
-      {/* Header */}
-      <div className="flex flex-col gap-3 border-b pb-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0 space-y-1">
-          <h1 className="flex items-center gap-2 font-bold text-xl sm:text-2xl">
-            <ShieldCheck className="size-6 shrink-0 text-emerald-600" />
-            <span>فريق تأكيد الطلبيات</span>
-          </h1>
-        </div>
+      <OperationalPageHeader
+        title="فريق التأكيد"
+        subtitle="إدارة موظفي التأكيد، متابعة مؤشرات الأداء والمستحقات، والمحادثات المباشرة."
+        meta={
+          <ReuiBadge variant="success-light" size="lg" className="gap-1">
+            <ShieldCheck className="size-3" />
+            <span>بيانات الأدمن فقط</span>
+          </ReuiBadge>
+        }
+        actions={
+          <>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => void load()}
+              disabled={loading}
+              className="gap-1.5"
+            >
+              <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
+              <span>تحديث</span>
+            </Button>
+            <Button
+              nativeButton={false}
+              render={<Link href="/confirm-desk/" target="_blank" />}
+              size="sm"
+              className="gap-1.5"
+              title="فتح مكتب موظف التأكيد (/confirm-desk/)"
+            >
+              <span>مكتب التأكيد</span>
+              <ExternalLink className="size-3.5" />
+            </Button>
+          </>
+        }
+      />
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => void load()}
-            disabled={loading}
-            className="gap-1.5 text-xs"
-          >
-            <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
-            <span>تحديث</span>
-          </Button>
-          <Button
-            nativeButton={false}
-            render={<Link href="/confirm-desk/" target="_blank" />}
-            className="gap-1.5 font-semibold text-xs"
-          >
-            <span>فتح مكتب موظف التأكيد (/confirm-desk)</span>
-            <ExternalLink className="size-3.5" />
-          </Button>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-end gap-2">
-        <div className="space-y-1">
-          <Label htmlFor="payout-rate" className="text-xs">
-            السعر الافتراضي للطلبية المسلّمة (د.ج)
-          </Label>
+      <Frame spacing="xs">
+        <FramePanel className="flex flex-wrap items-end gap-3">
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <Label htmlFor="payout-rate" className="text-xs font-semibold">
+              السعر الافتراضي للطلبية المسلّمة (د.ج)
+            </Label>
+            <p className="text-[11px] text-muted-foreground">يُطبّق على الأعضاء الجدد وعلى أي عضو لم يُحدَّد له سعر خاص.</p>
+          </div>
           <Input
             id="payout-rate"
             type="number"
             min={0}
             value={payoutRate}
             onChange={(e) => setPayoutRate(e.target.value)}
-            className="h-8 w-32 text-xs"
+            className="h-8 w-28 text-xs tabular-nums"
           />
-        </div>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={() =>
-            void orvaFetch(TEAM_API, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ actor: "admin", action: "set_payout_rate", rateDzd: Number(payoutRate) }),
-            }).then(() => load(true))
-          }
-        >
-          حفظ سعر التأكيد
-        </Button>
-      </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              void orvaFetch(TEAM_API, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ actor: "admin", action: "set_payout_rate", rateDzd: Number(payoutRate) }),
+              }).then(() => load(true))
+            }
+          >
+            حفظ سعر التأكيد
+          </Button>
+        </FramePanel>
+      </Frame>
 
       {error && (
         <p
@@ -364,45 +375,41 @@ export function ConfirmationTeamPanel() {
 
       {/* KPI Summary Strip */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
+        <Card className="min-w-0 shadow-xs">
           <CardHeader className="pb-2">
             <CardDescription className="text-xs">الأعضاء النشطون</CardDescription>
             <CardTitle className="font-bold text-2xl tabular-nums">
               {activeCount} / {members.length}
             </CardTitle>
           </CardHeader>
-          <CardContent className="pt-0 text-[11px] text-muted-foreground">
-            إيقاف أي حساب يُبطل جلسته فوراً في نفس الثانية
-          </CardContent>
+          <CardContent className="pt-0 text-[11px] text-muted-foreground">إيقاف الحساب يُبطل جلسته فوراً</CardContent>
         </Card>
-        <Card>
+        <Card className="min-w-0 shadow-xs">
           <CardHeader className="pb-2">
             <CardDescription className="text-xs">إجمالي كشوفات الهواتف</CardDescription>
             <CardTitle className="font-bold text-2xl tabular-nums">{totalReveals}</CardTitle>
           </CardHeader>
           <CardContent className="pt-0 text-[11px] text-muted-foreground">
-            مقيد مرة واحدة لكل طلبية وموظف لمنع التلاعب
+            مرة واحدة لكل طلبية وموظف لمنع التلاعب
           </CardContent>
         </Card>
-        <Card className="border-emerald-500/25 bg-emerald-500/[0.03]">
+        <Card className="min-w-0 border-success/30 bg-success/[0.03] shadow-xs">
           <CardHeader className="pb-2">
             <CardDescription className="text-xs">الطلبيات المؤكدة</CardDescription>
-            <CardTitle className="font-bold text-2xl text-emerald-700 tabular-nums dark:text-emerald-400">
+            <CardTitle className="font-bold text-2xl text-success-foreground tabular-nums dark:text-success">
               {totalConfirmed}
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-0 text-[11px] text-muted-foreground">
-            تتحول حالتها تلقائياً في جدول إدارة الطلبيات
+            تتحول حالتها تلقائياً في جدول الطلبيات
           </CardContent>
         </Card>
-        <Card>
+        <Card className="min-w-0 shadow-xs">
           <CardHeader className="pb-2">
             <CardDescription className="text-xs">متوسط نسبة التأكيد</CardDescription>
             <CardTitle className="font-bold text-2xl tabular-nums">{avgRate}%</CardTitle>
           </CardHeader>
-          <CardContent className="pt-0 text-[11px] text-muted-foreground">
-            سري للأدمن فقط — محجوب تماماً عن واجهة الموظفين
-          </CardContent>
+          <CardContent className="pt-0 text-[11px] text-muted-foreground">تقرير خاص بالإدارة فقط</CardContent>
         </Card>
       </div>
 
@@ -721,7 +728,9 @@ export function ConfirmationTeamPanel() {
                                   className="h-7 gap-1 text-[11px] text-amber-600"
                                   title="إعادة توليد كلمة المرور"
                                 >
-                                  <RefreshCw className={`size-3 ${resettingPassword === row.memberId ? "animate-spin" : ""}`} />
+                                  <RefreshCw
+                                    className={`size-3 ${resettingPassword === row.memberId ? "animate-spin" : ""}`}
+                                  />
                                 </Button>
                               </div>
                             </td>

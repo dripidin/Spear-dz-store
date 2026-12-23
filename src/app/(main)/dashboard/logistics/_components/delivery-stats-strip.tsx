@@ -45,7 +45,7 @@ export function DeliveryStatsStrip({ orders }: DeliveryStatsProps) {
   }, [orders]);
 
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3.5" dir="rtl">
+    <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 xl:grid-cols-6" dir="rtl">
       {/* 1. Total Orders */}
       <Card className="min-w-0 border-border shadow-xs">
         <CardHeader className="p-3.5 pb-1">
@@ -61,7 +61,7 @@ export function DeliveryStatsStrip({ orders }: DeliveryStatsProps) {
       </Card>
 
       {/* 2. Confirmed Orders */}
-      <Card className="border-border shadow-xs">
+      <Card className="min-w-0 border-border shadow-xs">
         <CardHeader className="p-3.5 pb-1">
           <CardDescription className="text-[11px] font-medium text-muted-foreground">
             مؤكدة وجاهزة للشحن
@@ -77,7 +77,7 @@ export function DeliveryStatsStrip({ orders }: DeliveryStatsProps) {
       </Card>
 
       {/* 3. Shipped Orders */}
-      <Card className="border-border shadow-xs">
+      <Card className="min-w-0 border-border shadow-xs">
         <CardHeader className="p-3.5 pb-1">
           <CardDescription className="text-[11px] font-medium text-muted-foreground">مشحونة قيد النقل</CardDescription>
           <CardTitle className="text-xl font-bold font-mono text-amber-600 dark:text-amber-400">
@@ -91,7 +91,7 @@ export function DeliveryStatsStrip({ orders }: DeliveryStatsProps) {
       </Card>
 
       {/* 4. Delivered Orders */}
-      <Card className="border-border shadow-xs">
+      <Card className="min-w-0 border-border shadow-xs">
         <CardHeader className="p-3.5 pb-1">
           <CardDescription className="text-[11px] font-medium text-muted-foreground">
             تم تسليمها بنجاح (COD)
@@ -107,7 +107,7 @@ export function DeliveryStatsStrip({ orders }: DeliveryStatsProps) {
       </Card>
 
       {/* 5. Returned / Refused */}
-      <Card className="border-border shadow-xs">
+      <Card className="min-w-0 border-border shadow-xs">
         <CardHeader className="p-3.5 pb-1">
           <CardDescription className="text-[11px] font-medium text-muted-foreground">
             شحنات مرتجعة / مرفوضة
@@ -121,7 +121,7 @@ export function DeliveryStatsStrip({ orders }: DeliveryStatsProps) {
       </Card>
 
       {/* 6. In Redex Courier */}
-      <Card className="border-border shadow-xs">
+      <Card className="min-w-0 border-border shadow-xs">
         <CardHeader className="p-3.5 pb-1">
           <CardDescription className="text-[11px] font-medium text-muted-foreground">مسجلة لدى Redex</CardDescription>
           <CardTitle className="text-xl font-bold font-mono text-primary">{stats.inRedex}</CardTitle>

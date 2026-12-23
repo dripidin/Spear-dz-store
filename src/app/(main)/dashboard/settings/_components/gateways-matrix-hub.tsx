@@ -1,8 +1,20 @@
 "use client";
 
 import type { ReactNode } from "react";
+import * as React from "react";
 
-import { ArrowRight, Bot, Cable, Globe, LayoutGrid, MessageSquare, Sparkles, Truck, Webhook } from "lucide-react";
+import {
+  ArrowRight,
+  Bot,
+  Cable,
+  Globe,
+  LayoutGrid,
+  MessageSquare,
+  Search,
+  Sparkles,
+  Truck,
+  Webhook,
+} from "lucide-react";
 
 import { IntegrationBeam } from "@/components/affectui/integration-beam";
 import {
@@ -13,9 +25,15 @@ import {
 import { Badge as ReuiBadge } from "@/components/reui/badge";
 import { Frame, FramePanel } from "@/components/reui/frame";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  type GatewayId,
+  resolveGatewayIdFromQuery as resolveGatewayIdFromQueryShared,
+} from "@/lib/navigation/gateways";
 import { cn } from "@/lib/utils";
 
-export type GatewayId = "delivery" | "analytics" | "notifications" | "gemini" | "apps";
+export type { GatewayId };
+export const resolveGatewayIdFromQuery = resolveGatewayIdFromQueryShared;
 
 export interface GatewayCardItem {
   id: GatewayId;
@@ -41,7 +59,20 @@ export function GatewaysMatrixHub({
   onOpenGateway,
   renderGatewayBody,
 }: GatewaysMatrixHubProps) {
+  const [searchQuery, setSearchQuery] = React.useState("");
   const selected = gateways.find((g) => g.id === activeGateway) ?? null;
+
+  const filteredGateways = React.useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return gateways;
+    return gateways.filter(
+      (gw) =>
+        gw.title.toLowerCase().includes(q) ||
+        gw.subtitle.toLowerCase().includes(q) ||
+        (gw.metaLabel?.toLowerCase().includes(q) ?? false) ||
+        gw.id.toLowerCase().includes(q),
+    );
+  }, [gateways, searchQuery]);
 
   if (selected) {
     return (
@@ -205,10 +236,23 @@ export function GatewaysMatrixHub({
         </FramePanel>
       </Frame>
 
-      {/* المنطقة الدافئة: مصفوفة البوابات الخمس بوزن بصري متوازن */}
+      {/* المنطقة الدافئة: مصفوفة البوابات المعزولة بوزن بصري متوازن */}
       <Frame spacing="default" className="w-full">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
+          <div className="relative w-full max-w-xs">
+            <Search className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="ابحث عن بوابة (WhatsApp، Meta، الشحن...)"
+              className="h-8 bg-background pr-8 text-xs"
+            />
+          </div>
+          <span className="text-muted-foreground text-xs">{filteredGateways.length} بوابة</span>
+        </div>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {gateways.map((gw) => (
+          {filteredGateways.map((gw) => (
             <FramePanel key={gw.id} className="flex flex-col justify-between gap-4">
               <div className="space-y-3">
                 <div className="flex items-start justify-between gap-2">

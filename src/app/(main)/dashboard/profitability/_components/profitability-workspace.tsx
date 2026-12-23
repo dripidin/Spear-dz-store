@@ -2,12 +2,16 @@
 
 import * as React from "react";
 
-import { RefreshCw } from "lucide-react";
+import Link from "next/link";
 
+import { Cable, RefreshCw, TrendingUp } from "lucide-react";
+
+import { OperationalPageHeader } from "@/app/(main)/dashboard/_components/operational-page-header";
 import {
   CampaignProfitabilitySection,
   type MetaAdsPayloadSnapshot,
 } from "@/app/(main)/dashboard/ecommerce/_components/campaign-profitability-section";
+import { Badge as ReuiBadge } from "@/components/reui/badge";
 import { Button } from "@/components/ui/button";
 import type { ProfitabilityTimeRange } from "@/lib/analytics/campaign-profitability";
 import {
@@ -60,27 +64,42 @@ export function ProfitabilityWorkspace() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-bold text-2xl tracking-tight">ربحية الإعلانات والتحليل المالي (COD)</h1>
-          <p className="text-muted-foreground text-sm">
-            تحليل موحّد لصرف Meta Ads والطلبيات المؤكدة والمسلّمة والتكاليف الحقيقية بدون أي أرقام افتراضية مخفية.
-          </p>
-        </div>
-
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={isRefreshingAll || isLoadingOrders}
-          onClick={handleFullRefresh}
-          className="gap-1.5"
-        >
-          <RefreshCw className={`size-4 ${isRefreshingAll || isLoadingOrders ? "animate-spin" : ""}`} />
-          <span>مزامنة الكل</span>
-        </Button>
-      </div>
+    <div className="space-y-6" dir="rtl">
+      <OperationalPageHeader
+        title="ربحية الإعلانات"
+        subtitle="تحليل موحّد لصرف Meta Ads والطلبيات المؤكدة والمسلّمة والتكاليف الحقيقية بدون أي أرقام افتراضية مخفية."
+        meta={
+          <ReuiBadge variant="outline" size="lg" className="gap-1">
+            <TrendingUp className="size-3" />
+            <span>Meta Ads + COD</span>
+          </ReuiBadge>
+        }
+        actions={
+          <>
+            <Button
+              nativeButton={false}
+              render={<Link href="/dashboard/gateways?gw=meta" />}
+              size="sm"
+              variant="outline"
+              className="gap-1.5"
+            >
+              <Cable className="size-3.5" />
+              <span>ربط Meta</span>
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isRefreshingAll || isLoadingOrders}
+              onClick={handleFullRefresh}
+              className="gap-1.5"
+            >
+              <RefreshCw className={`size-3.5 ${isRefreshingAll || isLoadingOrders ? "animate-spin" : ""}`} />
+              <span>مزامنة الكل</span>
+            </Button>
+          </>
+        }
+      />
 
       <CampaignProfitabilitySection
         orders={orders}
