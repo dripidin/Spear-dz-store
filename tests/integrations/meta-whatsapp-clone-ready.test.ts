@@ -148,6 +148,15 @@ function runTests() {
     "Dashboard reports use SPEAR DZ + Meta attribution alert, and Settings support 1-click connect & remove",
   );
 
+  // 6. WhatsApp dispatch route guards Postgres UUID cast (never passes non-UUID order_id to id.eq)
+  const waRouteSrc = fs.readFileSync(path.join(process.cwd(), "src/app/api/orders/whatsapp/route.ts"), "utf8");
+  verify(
+    waRouteSrc.includes("isUuidOrderId") &&
+      waRouteSrc.includes("order_number.eq.") &&
+      !waRouteSrc.includes("or(`id.eq.${cleanOrderId},order_id.eq.${cleanOrderId}`)"),
+    "WhatsApp dispatch route guards UUID filter so string order numbers like PACK_HIGHTECH_5IN1-* resolve cleanly",
+  );
+
   console.log(`\nPASSED ALL ${passed} TESTS`);
 }
 

@@ -94,12 +94,20 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ success: false, error: "معرّف الطلبية غير صالح." }, { status: 400 });
       }
       const db = getDatabaseClient();
-      const { data: orderRow } = await db
+      const isUuidOrderId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanOrderId);
+      const orFilter = isUuidOrderId
+        ? `id.eq.${cleanOrderId},order_id.eq.${cleanOrderId},order_number.eq.${cleanOrderId}`
+        : `order_id.eq.${cleanOrderId},order_number.eq.${cleanOrderId}`;
+      const { data: orderRow, error: orderQueryError } = await db
         .from("orders")
         .select("*")
-        .or(`id.eq.${cleanOrderId},order_id.eq.${cleanOrderId}`)
+        .or(orFilter)
+        .limit(1)
         .maybeSingle();
 
+      if (orderQueryError) {
+        return NextResponse.json({ success: false, error: "تعذر قراءة بيانات الطلبية." }, { status: 500 });
+      }
       if (!orderRow) {
         return NextResponse.json({ success: false, error: "الطلبية غير موجودة." }, { status: 404 });
       }
