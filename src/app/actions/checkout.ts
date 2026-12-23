@@ -103,6 +103,8 @@ async function triggerTelegramAlert(params: {
   attributionSource?: string;
   utmCampaign?: string;
   wilayaWarningLine?: string | null;
+  spamReviewScore?: number | null;
+  spamReviewReason?: string | null;
 }) {
   try {
     let token = "";
@@ -123,7 +125,13 @@ async function triggerTelegramAlert(params: {
     token = token || (process.env.TELEGRAM_BOT_TOKEN || "").trim();
     chatId = chatId || (process.env.TELEGRAM_CHAT_ID || "").trim();
 
-    if (!enabled || !token || !chatId) return;
+    if (!enabled || !token || !chatId) {
+      console.warn(
+        "[Telegram Alert Skipped]",
+        JSON.stringify({ orderNumber: params.orderNumber, enabled, hasToken: Boolean(token), hasChatId: Boolean(chatId) }),
+      );
+      return;
+    }
 
     // Normalize -100 prefix for supergroups/channels (10 to 14 digit IDs)
     if (/^\d{10,14}$/.test(chatId)) {
@@ -140,7 +148,10 @@ async function triggerTelegramAlert(params: {
       /\/$/,
       "",
     );
-    const dashboardOrderUrl = `${appUrl}/dashboard/orders?orderId=${encodeURIComponent(params.orderNumber)}`;
+    const dashboardOrderUrl =
+      params.spamReviewScore != null
+        ? `${appUrl}/dashboard/spams?search=${encodeURIComponent(params.orderNumber)}`
+        : `${appUrl}/dashboard/orders?orderId=${encodeURIComponent(params.orderNumber)}`;
 
     const meta = getPackNotificationMeta(params.packId, params.productName, params.productPrice ?? params.total);
 
@@ -155,8 +166,13 @@ async function triggerTelegramAlert(params: {
       hour12: true,
     });
 
+    const headerLine =
+      params.spamReviewScore != null
+        ? `⚠️ <b>[مراجعة سبام — ${params.spamReviewScore} نقطة]: ${escapeHtml(meta.headerTitle)}</b>`
+        : `👑 <b>طلب جديد: ${escapeHtml(meta.headerTitle)}</b>`;
+
     const lines: string[] = [
-      `👑 <b>طلب جديد: ${escapeHtml(meta.headerTitle)}</b>`,
+      headerLine,
       `━━━━━━━━━━━━━━━━━━`,
       `🆔 <b>رقم الطلب:</b> <code>${escapeHtml(params.orderNumber)}</code>`,
       `👤 <b>الاسم الكامل:</b> ${escapeHtml(params.customerName)}`,
@@ -196,6 +212,10 @@ async function triggerTelegramAlert(params: {
       lines.push(`📣 <b>المصدر:</b> <code>${escapeHtml(sourceText)}</code>${campaignText}`);
     }
     lines.push(`📅 <b>التاريخ:</b> ${formattedDate}`);
+    if (params.spamReviewReason) {
+      lines.push(`━━━━━━━━━━━━━━━━━━`);
+      lines.push(`🛡️ <b>سبب المراجعة:</b> ${escapeHtml(params.spamReviewReason)}`);
+    }
     if (params.wilayaWarningLine) {
       lines.push(`━━━━━━━━━━━━━━━━━━`);
       lines.push(params.wilayaWarningLine);
@@ -979,6 +999,7 @@ async function executeCodOrderSubmission(
           status: "pending",
           in_redex: false,
           notes: address,
+          is_spam: riskAssessment.isSpam,
           risk_score: riskAssessment.score,
           risk_level: riskAssessment.level,
           risk_decision: riskAssessment.decision,
@@ -1045,20 +1066,47 @@ async function executeCodOrderSubmission(
         if (
           isMissingColumnMatching(
             orderErr,
-            /(is_spam|wilaya_warning|wilaya_delivery_rate|risk_reasons|device_id|client_ip_hash|behavioral_signals|ttclid|ttp)/,
+            /(wilaya_warning|wilaya_delivery_rate|risk_reasons|device_id|client_ip_hash|behavioral_signals|ttclid|ttp)/,
           )
         ) {
-          const retryWithoutRiskCols = await supabase
+          // Strip ONLY the truly optional extended columns; NEVER drop is_spam (lives in baseOrderRow).
+          const {
+            wilaya_delivery_rate: _omitRate,
+            ttclid: _omitTtclid,
+            ttp: _omitTtp,
+            ...coreRiskCols
+          } = riskExtendedPayload;
+          const retryWithoutMissingOptional = await supabase
             .from("orders")
             .insert({
               ...baseOrderRow,
               ...attributionPayload,
               ...telemetryPayload,
+              ...coreRiskCols,
             })
             .select("id, order_id")
             .single();
-          orderData = retryWithoutRiskCols.data;
-          orderErr = retryWithoutRiskCols.error;
+          orderData = retryWithoutMissingOptional.data;
+          orderErr = retryWithoutMissingOptional.error;
+
+          if (
+            isMissingColumnMatching(
+              orderErr,
+              /(wilaya_warning|risk_reasons|device_id|client_ip_hash|behavioral_signals)/,
+            )
+          ) {
+            const retryWithoutRiskCols = await supabase
+              .from("orders")
+              .insert({
+                ...baseOrderRow,
+                ...attributionPayload,
+                ...telemetryPayload,
+              })
+              .select("id, order_id")
+              .single();
+            orderData = retryWithoutRiskCols.data;
+            orderErr = retryWithoutRiskCols.error;
+          }
         }
 
         if (isMissingColumnMatching(orderErr, /\bfbc\b/i)) {
@@ -1109,20 +1157,6 @@ async function executeCodOrderSubmission(
 
           // Persist order item snapshot into order_items table (Requirement R4)
           try {
-            let productId: string | null = null;
-            try {
-              const { data: productRow } = await (supabase as any)
-                .from("products")
-                .select("id")
-                .eq("slug", validated.packId.toLowerCase())
-                .maybeSingle();
-              if (productRow?.id) {
-                productId = productRow.id;
-              }
-            } catch {
-              // Non-fatal if product lookup fails
-            }
-
             const rawPack = (validated.packId || "").toUpperCase().trim();
             const validPack = ["PACK1", "PACK2", "PACK3"].includes(rawPack)
               ? (rawPack as "PACK1" | "PACK2" | "PACK3")
@@ -1134,7 +1168,6 @@ async function executeCodOrderSubmission(
                 orderQuantity > 0 ? Math.round(validated.productPrice / orderQuantity) : validated.productPrice;
               const { error: itemErr } = await orderItemsTable.insert({
                 order_id: finalOrderNumber,
-                product_id: productId,
                 variant_id: null,
                 pack_id: validPack,
                 product_name: validated.productName,
@@ -1228,7 +1261,6 @@ async function executeCodOrderSubmission(
                     orderQuantity > 0 ? Math.round(validated.productPrice / orderQuantity) : validated.productPrice;
                   await orderItemsTable.insert({
                     order_id: finalOrderNumber,
-                    product_id: null,
                     variant_id: null,
                     pack_id: validPack,
                     product_name: validated.productName,
@@ -1475,8 +1507,36 @@ async function executeCodOrderSubmission(
           orderNumber: finalOrderNumber,
           eventId: `purchase:${finalOrderNumber}`,
           reason: "spam_quarantined",
+          riskDecision: riskAssessment.decision,
+          riskScore: riskAssessment.score,
         }),
       );
+      if (riskAssessment.decision === "SPAM") {
+        // Alert the owner for manual SPAM review (BLOCK stays silent); still skip Meta CAPI/Pixel.
+        await triggerTelegramAlert({
+          orderNumber: finalOrderNumber,
+          customerName: validated.customerName,
+          customerPhone: normalizedPhone,
+          customerPhone2: normalizedPhone2,
+          wilaya: `${validated.wilayaCode} - ${validated.wilayaName}`,
+          commune: validated.communeName,
+          deliveryType: validated.deliveryType === "DOMICILE" ? "توصيل للمنزل" : "توصيل للمكتب (Stop Desk)",
+          deliveryAddress: address,
+          productName: orderDisplayName,
+          packId: validated.packId,
+          productPrice: validated.productPrice,
+          shippingFee: validated.shippingFee,
+          quantity: orderQuantity,
+          total: validated.totalPayable,
+          attributionSource: validated.attributionSource?.trim() || "direct",
+          utmCampaign: validated.utmCampaign?.trim() || undefined,
+          wilayaWarningLine: riskAssessment.telegramWarningLine,
+          spamReviewScore: riskAssessment.score,
+          spamReviewReason: riskAssessment.reasons[0] ?? "مراجعة يدوية",
+        }).catch((tgErr) => {
+          console.warn("[Telegram SPAM Review Alert Failed Non-Blocking]:", tgErr);
+        });
+      }
       try {
         await updateCustomerRiskReputation({
           phone: normalizedPhone,

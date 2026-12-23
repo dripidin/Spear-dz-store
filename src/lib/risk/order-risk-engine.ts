@@ -122,14 +122,16 @@ export function isRepeatedDigitFakePhone(normalizedPhone: string): boolean {
 }
 
 function classifyScore(score: number): { level: RiskLevel; decision: RiskDisposition; isSpam: boolean } {
-  if (score >= 70) {
+  if (score >= 80) {
     return { level: "CRITICAL", decision: "BLOCK", isSpam: true };
   }
-  if (score >= 30) {
+  if (score >= 50) {
     return { level: "HIGH", decision: "SPAM", isSpam: true };
   }
-  if (score >= 20) {
-    return { level: "MEDIUM", decision: "SPAM", isSpam: true };
+  if (score >= 30) {
+    // Flag as MEDIUM for visual review in Orders Management without hiding real buyers
+    // or silencing Telegram / Meta CAPI Purchase alerts.
+    return { level: "MEDIUM", decision: "ALLOW", isSpam: false };
   }
   return { level: "LOW", decision: "ALLOW", isSpam: false };
 }
@@ -385,7 +387,7 @@ export async function evaluateOrderRiskForCheckout(input: EvaluateOrderRiskInput
 
   // 3. Storefront Behavioral Telemetry & Input Pattern Checks
   if (isGibberishOrPlaceholderName(input.customerName)) {
-    rawBehavioralAndHistoryScore += 45;
+    rawBehavioralAndHistoryScore += 50;
     reasons.push(`اسم زبون تجريبي أو غير حقيقي ("${input.customerName.trim().slice(0, 30)}").`);
   }
 
@@ -410,13 +412,14 @@ export async function evaluateOrderRiskForCheckout(input: EvaluateOrderRiskInput
       rawBehavioralAndHistoryScore += 55;
       reasons.push(`ملء وإرسال آلي سريع جداً (${(fillMs / 1000).toFixed(1)} ثانية بدون كتابة طبيعية).`);
     } else if (signals.namePasted && signals.phonePasted && keys === 0) {
-      rawBehavioralAndHistoryScore += 40;
+      rawBehavioralAndHistoryScore += 50;
       reasons.push("لصق آلي كامل للاسم والهاتف بدون تفاعل لوحة المفاتيح.");
     }
 
-    if (phoneChanges >= 2) {
-      rawBehavioralAndHistoryScore += 30;
-      reasons.push(`تبديل رقم الهاتف ${phoneChanges} مرات داخل نفس الجلسة قبل الإرسال.`);
+    if (phoneChanges >= 3) {
+      // Helper signal only: never quarantines a legitimate buyer by itself.
+      rawBehavioralAndHistoryScore += 20;
+      reasons.push(`تبديل رقم الهاتف الكامل ${phoneChanges} مرات داخل نفس الجلسة قبل الإرسال.`);
     }
   }
 
@@ -427,14 +430,15 @@ export async function evaluateOrderRiskForCheckout(input: EvaluateOrderRiskInput
   let combinedScore = Math.max(0, rawBehavioralAndHistoryScore - trustBonus);
 
   if (wilayaFlagged) {
-    if (rawBehavioralAndHistoryScore >= 20 && combinedScore > 0) {
-      // Combined rule: Low-delivery wilaya + suspicious behavior/velocity/return -> escalate to Spams
-      combinedScore = Math.min(100, Math.max(45, combinedScore + 25));
+    if (rawBehavioralAndHistoryScore >= 25 && combinedScore > 0) {
+      // Combined rule: Low-delivery wilaya + return history / substantial suspicion -> escalate to Spams
+      // (phoneChanges >= 3 is only +20, so it never triggers escalation on its own).
+      combinedScore = Math.min(100, Math.max(50, combinedScore + 25));
       reasons.push(
         `اجتماع مؤشر اشتباه مع ولاية منخفضة التسليم (${input.wilayaCode} - ${input.wilayaRisk.wilayaName}: ${input.wilayaRisk.deliveryRatePct}%).`,
       );
     } else {
-      // Standalone low-delivery wilaya: keep out of Spams, surface (!) alert in Orders Management
+      // Standalone low-delivery wilaya (or minor signal): keep out of Spams, surface (!) alert in Orders Management
       reasons.push(
         `ولاية منخفضة التسليم (${input.wilayaCode} - ${input.wilayaRisk.wilayaName}: نسبة التسليم ${input.wilayaRisk.deliveryRatePct}%).`,
       );

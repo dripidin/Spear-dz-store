@@ -13,6 +13,7 @@ import {
 import { normalizeOrderItemsPayload, recalculateOrderTotalsWithItems } from "@/lib/order-items";
 import { getStoredFallbackOrders, saveAllFallbackOrders } from "@/lib/orders-store";
 import { DEFAULT_MOCK_ORDERS } from "@/lib/repository/mock-orders-dataset";
+import { isOrderInSpamQueue } from "@/lib/risk/spam-queue-count";
 import {
   confirmationPayout,
   type ConfirmationPayoutSummary,
@@ -1427,7 +1428,7 @@ async function loadAllRawOrders(): Promise<OperationalRawOrder[]> {
           totalPayable: Number(r.total ?? r.total_payable ?? 0) || 0,
           status: String(r.status || "PENDING").toUpperCase(),
           createdAt: String(r.created_at || ""),
-          isSpam: Boolean(r.is_spam || r.risk_decision === "QUARANTINE" || r.risk_decision === "BLOCK"),
+          isSpam: isOrderInSpamQueue(r),
           archived: Boolean(meta.conversionArchived),
           trackingCode: tracking ? String(tracking) : null,
           courierId: r.courier_id ? String(r.courier_id) : r.courier ? String(r.courier).toLowerCase() : null,

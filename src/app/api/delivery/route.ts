@@ -28,6 +28,7 @@ import { notifyOrderLifecycleStatusChange } from "@/lib/integrations/order-lifec
 import { normalizeOrderItemsPayload, recalculateOrderTotalsWithItems } from "@/lib/order-items";
 import { getStoredFallbackOrders, saveAllFallbackOrders } from "@/lib/orders-store";
 import { DEFAULT_MOCK_ORDERS } from "@/lib/repository/mock-orders-dataset";
+import { isOrderInSpamQueue } from "@/lib/risk/spam-queue-count";
 import { safePublicErrorMessage } from "@/lib/security/html-csv-sanitize";
 import type { OrderReRoutingPayload } from "@/lib/types/re-routing";
 import { parseStrictCustomerName } from "@/lib/validation/customer-name";
@@ -638,6 +639,7 @@ const ORDER_CHILD_TABLES = [
  */
 async function executeOrderHardDeletion(
   orderIdOrTracking: string,
+  actor = "admin",
 ): Promise<{ success: boolean; message?: string; error?: string }> {
   const target = String(orderIdOrTracking || "").trim();
   if (!target) return { success: false, error: "Order ID is required" };
@@ -677,8 +679,22 @@ async function executeOrderHardDeletion(
       }
 
       const { error } = await supabase.from("orders").delete().eq("id", row.id);
-      if (error) dbError = error.message;
-      else dbDeleted = true;
+      if (error) {
+        dbError = error.message;
+      } else {
+        dbDeleted = true;
+        try {
+          await supabase.from("audit_logs").insert({
+            action: "ORDER_DELETED",
+            entity_type: "order",
+            entity_id: String(row.order_id || target),
+            actor,
+            payload: { had_tracking: Boolean(tracking) },
+          });
+        } catch (auditErr) {
+          console.warn("[API /api/delivery] audit_logs delete warning:", auditErr);
+        }
+      }
     }
   }
 
@@ -1133,12 +1149,7 @@ export async function GET(request: NextRequest) {
               ? rowMetaObj.wilayaRisk
               : {};
 
-          const resolvedIsSpam =
-            row.is_spam === true ||
-            row.is_spam === 1 ||
-            metaRiskObj.isSpam === true ||
-            String(row.risk_decision || "").toUpperCase() === "SPAM" ||
-            String(row.risk_decision || "").toUpperCase() === "BLOCK";
+          const resolvedIsSpam = isOrderInSpamQueue(row);
           const resolvedRiskReasons = Array.isArray(row.risk_reasons)
             ? row.risk_reasons
             : Array.isArray(metaRiskObj.reasons)
@@ -3674,7 +3685,9 @@ export async function POST(request: NextRequest) {
     // Hard delete (dashboard "حذف")
     if (action === "delete" || action === "hard_delete") {
       const orderId = body.orderId || body.orderNumber || body.id || body.tracking;
-      const result = await executeOrderHardDeletion(orderId);
+      const session = await getVerifiedAdminSession(request).catch(() => null);
+      const actor = session?.sub || "admin";
+      const result = await executeOrderHardDeletion(orderId, actor);
       return NextResponse.json(result, { status: result.success ? 200 : 400 });
     }
 
@@ -3684,10 +3697,12 @@ export async function POST(request: NextRequest) {
       if (ids.length === 0) {
         return NextResponse.json({ success: false, error: "orderIds array required" }, { status: 400 });
       }
+      const session = await getVerifiedAdminSession(request).catch(() => null);
+      const actor = session?.sub || "admin";
       const deletedIds: string[] = [];
       const failed: { orderId: string; error: string }[] = [];
       for (const id of ids) {
-        const result = await executeOrderHardDeletion(id);
+        const result = await executeOrderHardDeletion(id, actor);
         if (result.success) deletedIds.push(id);
         else failed.push({ orderId: id, error: result.error ?? "Delete failed" });
       }
@@ -3737,7 +3752,9 @@ export async function DELETE(request: NextRequest) {
     }
 
     if (isHardDelete) {
-      const result = await executeOrderHardDeletion(orderId);
+      const session = await getVerifiedAdminSession(request).catch(() => null);
+      const actor = session?.sub || "admin";
+      const result = await executeOrderHardDeletion(orderId, actor);
       return NextResponse.json(result);
     }
 

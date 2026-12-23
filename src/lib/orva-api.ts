@@ -1,4 +1,5 @@
 import { runWithTrackedOrvaFetch, trackPendingRequest } from "@/lib/network/connection-monitor";
+import { isOrderInSpamQueue } from "@/lib/risk/spam-queue-count";
 
 export type RawOrvaOrder = Record<string, unknown>;
 
@@ -305,12 +306,7 @@ export function normalizeOrvaOrder(value: unknown): OrvaOrder | null {
         (rawMeta && (rawMeta as { conversionArchived?: boolean }).conversionArchived === true),
     ),
     conversionCount: conversions.length,
-    isSpam:
-      raw.isSpam === true ||
-      raw.is_spam === true ||
-      raw.is_spam === 1 ||
-      String(raw.riskDecision ?? raw.risk_decision ?? "").toUpperCase() === "SPAM" ||
-      String(raw.riskDecision ?? raw.risk_decision ?? "").toUpperCase() === "BLOCK",
+    isSpam: isOrderInSpamQueue(raw),
     riskScore: (() => {
       const n = Number(raw.riskScore ?? raw.risk_score ?? 0);
       return Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : 0;

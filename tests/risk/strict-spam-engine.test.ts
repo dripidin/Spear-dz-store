@@ -366,11 +366,13 @@ async function run() {
       wilayaRisk: GOOD_WILAYA,
       now: NOW,
     });
-    assert.equal(dayBurst.isSpam, true);
+    // 45 points flags MEDIUM for visual review without silently hiding a repeat buyer.
+    assert.equal(dayBurst.isSpam, false);
+    assert.equal(dayBurst.level, "MEDIUM");
     assert.ok(dayBurst.score >= 45);
   });
 
-  await test("IP velocity: 2 orders in 1h -> SPAM (+50); 4 orders in 24h -> SPAM (+45)", async () => {
+  await test("IP velocity: 2 orders in 1h -> SPAM (+50); 4 orders in 24h -> MEDIUM (+45)", async () => {
     const ip = "41.102.55.9";
     const ipHash = hashClientIp(ip);
     __testSetDatabaseClient(
@@ -412,11 +414,12 @@ async function run() {
       wilayaRisk: GOOD_WILAYA,
       now: NOW,
     });
-    assert.equal(ip24h.isSpam, true);
+    assert.equal(ip24h.isSpam, false);
+    assert.equal(ip24h.level, "MEDIUM");
     assert.ok(ip24h.score >= 45);
   });
 
-  await test("Strict behavioral signals: <4s fast fill, dual paste w/ 0 keys, and >=2 phone changes all trigger SPAM", async () => {
+  await test("Behavioral signals: <4s fast fill and dual paste w/ 0 keys trigger SPAM; phone swaps alone never quarantine", async () => {
     __testSetDatabaseClient(createDb().client);
 
     const fastFill = await evaluateOrderRiskForCheckout({
@@ -452,12 +455,24 @@ async function run() {
       wilayaRisk: GOOD_WILAYA,
       now: NOW,
     });
-    assert.equal(phoneSwap.isSpam, true);
-    assert.equal(phoneSwap.level, "HIGH");
-    assert.equal(phoneSwap.score, 30);
+    assert.equal(phoneSwap.isSpam, false);
+    assert.equal(phoneSwap.level, "LOW");
+    assert.equal(phoneSwap.score, 0);
+
+    const threeSwaps = await evaluateOrderRiskForCheckout({
+      customerName: "طارق حداد",
+      customerPhone: "0552847193",
+      wilayaCode: 16,
+      packId: "PACK1",
+      behavioralSignals: { formFillDurationMs: 12_000, keystrokeCount: 15, phoneChangeCount: 3 },
+      wilayaRisk: GOOD_WILAYA,
+      now: NOW,
+    });
+    assert.equal(threeSwaps.isSpam, false);
+    assert.equal(threeSwaps.score, 20);
   });
 
-  await test("Single prior return (+25) triggers MEDIUM/SPAM quarantine", async () => {
+  await test("Single prior return (+25) stays ALLOW (never silently hides real buyers)", async () => {
     __testSetDatabaseClient(
       createDb({
         customer_risk_profiles: [
@@ -480,12 +495,12 @@ async function run() {
       wilayaRisk: GOOD_WILAYA,
       now: NOW,
     });
-    assert.equal(res.isSpam, true);
-    assert.equal(res.level, "MEDIUM");
+    assert.equal(res.isSpam, false);
+    assert.equal(res.level, "LOW");
     assert.equal(res.score, 25);
   });
 
-  await test("Reduced trustBonus (15) does NOT exempt TRUSTED_BUYER from velocity or fake name/phone", async () => {
+  await test("Reduced trustBonus (15) reduces score for TRUSTED_BUYER while keeping risk reasons visible", async () => {
     __testSetDatabaseClient(
       createDb({
         customer_risk_profiles: [
@@ -510,8 +525,9 @@ async function run() {
       wilayaRisk: GOOD_WILAYA,
       now: NOW,
     });
-    assert.equal(trustedVelocity.isSpam, true);
+    assert.equal(trustedVelocity.isSpam, false);
     assert.equal(trustedVelocity.score, 35); // 50 - 15
+    assert.equal(trustedVelocity.level, "MEDIUM");
 
     __testSetDatabaseClient(
       createDb({
@@ -535,8 +551,9 @@ async function run() {
       wilayaRisk: GOOD_WILAYA,
       now: NOW,
     });
-    assert.equal(trustedFakePhone.isSpam, true);
+    assert.equal(trustedFakePhone.isSpam, false);
     assert.equal(trustedFakePhone.score, 35); // 50 - 15
+    assert.equal(trustedFakePhone.level, "MEDIUM");
 
     __testSetDatabaseClient(
       createDb({
@@ -560,8 +577,9 @@ async function run() {
       wilayaRisk: GOOD_WILAYA,
       now: NOW,
     });
-    assert.equal(trustedFakeName.isSpam, true);
-    assert.equal(trustedFakeName.score, 30); // 45 - 15
+    assert.equal(trustedFakeName.isSpam, false);
+    assert.equal(trustedFakeName.score, 35); // 50 - 15
+    assert.equal(trustedFakeName.level, "MEDIUM");
   });
 
   __testResetDatabaseInstance();
