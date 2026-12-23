@@ -95,6 +95,9 @@ export interface AdminSettingsPayload {
     scope?: "all" | "selected";
     pages?: string[];
     metaAppId?: string;
+    metaAppSecret?: string;
+    hasMetaAppSecret?: boolean;
+    metaAppSecretMask?: string;
     metaAdAccountId?: string;
     metaAdsAccessToken?: string;
     connectedAdsAccountName?: string;
@@ -190,6 +193,9 @@ export interface AdminSettingsRecord {
     pages: string[];
     sha256DeduplicationActive: boolean;
     metaAppId?: string;
+    metaAppSecret?: string;
+    hasMetaAppSecret?: boolean;
+    metaAppSecretMask?: string;
     metaAdAccountId?: string;
     metaAdsAccessToken?: string;
     hasMetaAdsToken?: boolean;
@@ -286,6 +292,9 @@ export const fallbackSettingsStore: AdminSettingsRecord = {
     pages: ["/checkout", "/pack1", "/pack2", "/pack3"],
     sha256DeduplicationActive: true,
     metaAppId: (process.env.META_APP_ID || process.env.NEXT_PUBLIC_META_APP_ID || "").trim(),
+    metaAppSecret: (process.env.META_APP_SECRET || "").trim(),
+    hasMetaAppSecret: Boolean((process.env.META_APP_SECRET || "").trim()),
+    metaAppSecretMask: maskSecret(process.env.META_APP_SECRET || ""),
     metaAdAccountId: (process.env.META_AD_ACCOUNT_ID || process.env.FB_AD_ACCOUNT_ID || "").trim(),
     metaAdsAccessToken: (process.env.META_ADS_ACCESS_TOKEN || "").trim(),
     hasMetaAdsToken: Boolean((process.env.META_ADS_ACCESS_TOKEN || "").trim()),
@@ -413,6 +422,11 @@ export function sanitizeSettingsForClient(record: AdminSettingsRecord): AdminSet
     record.metaPixel.hasMetaAdsToken,
     record.metaPixel.metaAdsTokenMask,
   );
+  const metaAppSecretMeta = resolveSanitizedFlagAndMask(
+    record.metaPixel.metaAppSecret,
+    record.metaPixel.hasMetaAppSecret,
+    record.metaPixel.metaAppSecretMask,
+  );
   const ttMeta = resolveSanitizedFlagAndMask(
     record.tiktokPixel.eventsApiToken,
     record.tiktokPixel.hasEventsApiToken,
@@ -483,6 +497,9 @@ export function sanitizeSettingsForClient(record: AdminSettingsRecord): AdminSet
       metaAdsAccessToken: "",
       hasMetaAdsToken: metaAdsMeta.hasSecret,
       metaAdsTokenMask: metaAdsMeta.mask,
+      metaAppSecret: "",
+      hasMetaAppSecret: metaAppSecretMeta.hasSecret,
+      metaAppSecretMask: metaAppSecretMeta.mask,
     },
     tiktokPixel: {
       ...record.tiktokPixel,

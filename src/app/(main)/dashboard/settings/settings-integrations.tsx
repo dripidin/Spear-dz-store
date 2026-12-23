@@ -105,6 +105,8 @@ interface PublicSettingsPayload {
     hasCapiToken: boolean;
     capiTokenMask?: string;
     metaAppId?: string;
+    hasMetaAppSecret?: boolean;
+    metaAppSecretMask?: string;
     metaAdAccountId?: string;
     hasMetaAdsToken?: boolean;
     metaAdsTokenMask?: string;
@@ -302,6 +304,7 @@ export function SettingsIntegrations() {
   const [metaPixelId, setMetaPixelId] = React.useState<string>("");
   const [metaCapiToken, setMetaCapiToken] = React.useState<string>("");
   const [metaAppId, setMetaAppId] = React.useState<string>("");
+  const [metaAppSecret, setMetaAppSecret] = React.useState<string>("");
   const [metaAdAccountId, setMetaAdAccountId] = React.useState<string>("");
   const [metaAdsToken, setMetaAdsToken] = React.useState<string>("");
   const [adsOAuthBusy, setAdsOAuthBusy] = React.useState<boolean>(false);
@@ -519,11 +522,22 @@ export function SettingsIntegrations() {
       });
       void fetchSettings();
     } else if (metaOAuthParam === "error") {
-      const msg = `تعذر إكمال ربط Meta OAuth (${metaOAuthReason ?? "canceled_or_invalid"}).`;
+      const reasonMessages: Record<string, string> = {
+        invalid_app_secret:
+          "رفضت Meta المفتاح السري للتطبيق (META_APP_SECRET لا يطابق App ID #1192130623273217). انسخ App Secret الصحيح من App settings → Basic ثم احفظه.",
+        redirect_uri_mismatch:
+          "رابط العودة (Redirect URI) غير مطابق لما هو محفوظ في Facebook Login for Business → Settings.",
+        authorization_code_expired: "انتهت صلاحية رمز التفويض المؤقت من Meta. اضغط «ربط» من جديد.",
+        save_settings_failed: "نجحت المصادقة مع Meta لكن تعذر حفظ النتيجة في قاعدة البيانات.",
+        meta_network_timeout: "انتهت مهلة الاتصال بخادم Meta. أعد المحاولة الآن.",
+        oauth_denied: "تم إلغاء طلب الصلاحيات من نافذة فيسبوك.",
+      };
+      const reasonKey = metaOAuthReason ?? "";
+      const detail = reasonMessages[reasonKey] ?? `تعذر إكمال ربط Meta OAuth (${reasonKey || "unknown_error"}).`;
       if (requestedTab === "telegram") {
-        setWaUpsellFeedback({ type: "error", message: msg });
+        setWaUpsellFeedback({ type: "error", message: detail });
       } else {
-        setMetaFeedback({ type: "error", message: msg });
+        setMetaFeedback({ type: "error", message: detail });
       }
     }
   }, [metaOAuthParam, metaOAuthReason, requestedTab, fetchSettings]);
@@ -1007,6 +1021,9 @@ export function SettingsIntegrations() {
       if (metaCapiToken.trim()) {
         payload.capiToken = metaCapiToken.trim();
       }
+      if (metaAppSecret.trim()) {
+        payload.metaAppSecret = metaAppSecret.trim();
+      }
       if (metaAdsToken.trim()) {
         payload.metaAdsAccessToken = metaAdsToken.trim();
       }
@@ -1016,6 +1033,7 @@ export function SettingsIntegrations() {
         throw new Error(saveRes.message || "تعذر حفظ إعدادات Meta Pixel.");
       }
       setMetaCapiToken("");
+      setMetaAppSecret("");
       setMetaAdsToken("");
       setMetaVerifiedReadyToSave(false);
       setMetaFeedback({
@@ -1559,6 +1577,10 @@ export function SettingsIntegrations() {
             onRetryOutboxEvent={(id) => void handleRetryMetaOutboxEvent(id)}
             metaAppId={metaAppId}
             onMetaAppIdChange={setMetaAppId}
+            metaAppSecret={metaAppSecret}
+            onMetaAppSecretChange={setMetaAppSecret}
+            hasSavedAppSecret={Boolean(serverSettings?.metaPixel?.hasMetaAppSecret)}
+            appSecretMask={serverSettings?.metaPixel?.metaAppSecretMask}
             metaAdAccountId={metaAdAccountId}
             onMetaAdAccountIdChange={setMetaAdAccountId}
             metaAdsToken={metaAdsToken}

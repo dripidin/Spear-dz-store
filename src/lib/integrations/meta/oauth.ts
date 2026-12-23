@@ -42,6 +42,15 @@ export interface MetaOAuthReadiness {
 export const DEFAULT_META_APP_ID = "1192130623273217";
 const LEGACY_SYSTEM_USER_ID_TYPO = "61597768149783";
 
+export class MetaOAuthDiagnosticError extends Error {
+  readonly reasonCode: string;
+  constructor(reasonCode: string, message: string) {
+    super(message);
+    this.name = "MetaOAuthDiagnosticError";
+    this.reasonCode = reasonCode;
+  }
+}
+
 export async function getMetaOAuthReadiness(): Promise<MetaOAuthReadiness> {
   const settings = await getAdminSettingsInternal().catch(() => null);
   const rawDbAppId = String(settings?.metaPixel?.metaAppId ?? "")
@@ -53,7 +62,9 @@ export async function getMetaOAuthReadiness(): Promise<MetaOAuthReadiness> {
     .trim();
   const envAppId = rawEnvAppId && rawEnvAppId !== LEGACY_SYSTEM_USER_ID_TYPO ? rawEnvAppId : "";
   const appId = dbAppId || envAppId || DEFAULT_META_APP_ID;
-  const appSecret = String(process.env.META_APP_SECRET ?? "").trim();
+  const dbAppSecret = String(settings?.metaPixel?.metaAppSecret ?? "").trim();
+  const envAppSecret = String(process.env.META_APP_SECRET ?? "").trim();
+  const appSecret = dbAppSecret || envAppSecret;
 
   const missingEnvVars: string[] = [];
   if (!appId) missingEnvVars.push("META_APP_ID (أو Meta App ID في الإعدادات)");
@@ -243,10 +254,15 @@ export async function completeMetaOAuthExchange(params: {
   code: string;
   redirectUri: string;
 }): Promise<{ target: MetaOAuthTarget; accountLabel: string; warning?: string }> {
-  const readiness = await getMetaOAuthReadiness();
-  const appSecret = String(process.env.META_APP_SECRET ?? "").trim();
+  const [readiness, settings] = await Promise.all([
+    getMetaOAuthReadiness(),
+    getAdminSettingsInternal().catch(() => null),
+  ]);
+  const dbAppSecret = String(settings?.metaPixel?.metaAppSecret ?? "").trim();
+  const envAppSecret = String(process.env.META_APP_SECRET ?? "").trim();
+  const appSecret = dbAppSecret || envAppSecret;
   if (!readiness.appId || !appSecret) {
-    throw new Error("META_APP_ID أو META_APP_SECRET غير مضبوطين على الخادم.");
+    throw new MetaOAuthDiagnosticError("missing_app_secret", "META_APP_ID أو META_APP_SECRET غير مضبوطين على الخادم.");
   }
 
   const tokenUrl = new URL("https://graph.facebook.com/v25.0/oauth/access_token");
@@ -256,51 +272,124 @@ export async function completeMetaOAuthExchange(params: {
   tokenUrl.searchParams.set("code", params.code);
   await assertSafeExternalHttpsUrl(tokenUrl.toString());
 
-  const tokenRes = await fetch(tokenUrl.toString(), { signal: AbortSignal.timeout(10_000) });
+  let tokenRes: Response;
+  try {
+    tokenRes = await fetch(tokenUrl.toString(), { signal: AbortSignal.timeout(15_000) });
+  } catch (netErr: unknown) {
+    const isTimeout = netErr instanceof Error && (netErr.name === "TimeoutError" || netErr.name === "AbortError");
+    console.warn("[meta-oauth] token fetch error:", netErr instanceof Error ? netErr.name : "network_error");
+    throw new MetaOAuthDiagnosticError(
+      isTimeout ? "meta_network_timeout" : "meta_network_error",
+      "تعذر الاتصال بخادم Meta لتبادل رمز المصادقة.",
+    );
+  }
+
   const tokenJson = (await tokenRes.json().catch(() => null)) as {
     access_token?: string;
-    error?: { message?: string };
+    error?: { message?: string; type?: string; code?: number; error_subcode?: number };
   } | null;
 
   const accessToken = tokenJson?.access_token?.trim() ?? "";
   if (!tokenRes.ok || !accessToken) {
-    throw new Error(tokenJson?.error?.message ?? "تعذر استلام رمز الوصول من Meta.");
+    const metaErr = tokenJson?.error;
+    const rawMsg = String(metaErr?.message ?? "");
+    const lowerMsg = rawMsg.toLowerCase();
+    let reasonCode = `meta_graph_error_${metaErr?.code ?? tokenRes.status}`;
+    if (lowerMsg.includes("client secret") || lowerMsg.includes("appsecret")) {
+      reasonCode = "invalid_app_secret";
+    } else if (lowerMsg.includes("redirect_uri") || lowerMsg.includes("redirect uri")) {
+      reasonCode = "redirect_uri_mismatch";
+    } else if (
+      lowerMsg.includes("authorization code") ||
+      lowerMsg.includes("has expired") ||
+      lowerMsg.includes("been used")
+    ) {
+      reasonCode = "authorization_code_expired";
+    }
+    console.warn("[meta-oauth] token exchange rejected:", {
+      target: params.target,
+      httpStatus: tokenRes.status,
+      type: metaErr?.type ?? null,
+      code: metaErr?.code ?? null,
+      subcode: metaErr?.error_subcode ?? null,
+      reasonCode,
+    });
+    throw new MetaOAuthDiagnosticError(reasonCode, rawMsg || "تعذر استلام رمز الوصول من Meta.");
   }
 
   if (params.target === "whatsapp") {
-    const assets = await discoverWhatsappAssets(accessToken);
-    await saveSettingsInternal({
-      whatsapp: {
-        enabled: true,
-        cloudApiEnabled: Boolean(assets.phoneNumberId),
-        cloudAccessToken: accessToken,
-        cloudPhoneNumberId: assets.phoneNumberId,
-        wabaId: assets.wabaId,
-        connectedAccountName: assets.accountName,
-        connectedVia: "meta_oauth",
-        useApprovedTemplate: true,
-        ...(assets.displayPhoneNormalized ? { businessPhoneNumber: assets.displayPhoneNormalized } : {}),
-      },
-    });
+    let assets: DiscoveredWhatsappAssets = {
+      wabaId: "",
+      phoneNumberId: "",
+      accountName: "Meta WhatsApp Connected",
+      displayPhoneNormalized: null,
+    };
+    let discoveryWarning: string | undefined;
+    try {
+      assets = await discoverWhatsappAssets(accessToken);
+      discoveryWarning = assets.phoneNumberId ? undefined : "missing_whatsapp_phone_number";
+    } catch (discErr: unknown) {
+      console.warn("[meta-oauth] whatsapp discovery warning:", discErr instanceof Error ? discErr.message : "unknown");
+      discoveryWarning = "asset_discovery_skipped";
+    }
+
+    try {
+      await saveSettingsInternal({
+        whatsapp: {
+          enabled: true,
+          cloudApiEnabled: Boolean(assets.phoneNumberId),
+          cloudAccessToken: accessToken,
+          cloudPhoneNumberId: assets.phoneNumberId,
+          wabaId: assets.wabaId,
+          connectedAccountName: assets.accountName,
+          connectedVia: "meta_oauth",
+          useApprovedTemplate: true,
+          ...(assets.displayPhoneNormalized ? { businessPhoneNumber: assets.displayPhoneNormalized } : {}),
+        },
+      });
+    } catch (saveErr: unknown) {
+      console.warn(
+        "[meta-oauth] saveSettingsInternal whatsapp failed:",
+        saveErr instanceof Error ? saveErr.message : "unknown",
+      );
+      throw new MetaOAuthDiagnosticError("save_settings_failed", "تعذر حفظ ربط واتساب في قاعدة البيانات.");
+    }
     return {
       target: "whatsapp",
       accountLabel: assets.accountName,
-      warning: assets.phoneNumberId ? undefined : "missing_whatsapp_phone_number",
+      ...(discoveryWarning ? { warning: discoveryWarning } : {}),
     };
   }
 
-  const adAcc = await discoverPrimaryAdAccount(accessToken);
-  await saveSettingsInternal({
-    metaPixel: {
-      metaAppId: readiness.appId,
-      metaAdsAccessToken: accessToken,
-      adsConnectedVia: "meta_oauth",
-      ...(adAcc ? { metaAdAccountId: adAcc.adAccountId, connectedAdsAccountName: adAcc.accountName } : {}),
-    },
-  });
+  let adAcc: { adAccountId: string; accountName: string } | null = null;
+  let adsWarning: string | undefined;
+  try {
+    adAcc = await discoverPrimaryAdAccount(accessToken);
+    adsWarning = adAcc ? undefined : "no_ad_account_found";
+  } catch (discErr: unknown) {
+    console.warn("[meta-oauth] ads discovery warning:", discErr instanceof Error ? discErr.message : "unknown");
+    adsWarning = "asset_discovery_skipped";
+  }
+
+  try {
+    await saveSettingsInternal({
+      metaPixel: {
+        metaAppId: readiness.appId,
+        metaAdsAccessToken: accessToken,
+        adsConnectedVia: "meta_oauth",
+        ...(adAcc ? { metaAdAccountId: adAcc.adAccountId, connectedAdsAccountName: adAcc.accountName } : {}),
+      },
+    });
+  } catch (saveErr: unknown) {
+    console.warn(
+      "[meta-oauth] saveSettingsInternal ads failed:",
+      saveErr instanceof Error ? saveErr.message : "unknown",
+    );
+    throw new MetaOAuthDiagnosticError("save_settings_failed", "تعذر حفظ ربط الإعلانات في قاعدة البيانات.");
+  }
   return {
     target: "ads",
     accountLabel: adAcc?.accountName ?? "Meta Ads Connected",
-    warning: adAcc ? undefined : "no_ad_account_found",
+    ...(adsWarning ? { warning: adsWarning } : {}),
   };
 }

@@ -308,6 +308,12 @@ export async function saveSettingsInternal(
     if (payload.metaPixel.metaAppId !== undefined) {
       fallbackSettingsStore.metaPixel.metaAppId = payload.metaPixel.metaAppId.replace(/[^\d]/g, "").slice(0, 32);
     }
+    if (hasIncomingSecret(payload.metaPixel.metaAppSecret)) {
+      const incomingAppSecret = payload.metaPixel.metaAppSecret.trim();
+      fallbackSettingsStore.metaPixel.metaAppSecret = incomingAppSecret;
+      fallbackSettingsStore.metaPixel.hasMetaAppSecret = true;
+      fallbackSettingsStore.metaPixel.metaAppSecretMask = maskMetaToken(incomingAppSecret);
+    }
     if (payload.metaPixel.metaAdAccountId !== undefined) {
       const cleanedAcc = payload.metaPixel.metaAdAccountId.trim().replace(/^act_/i, "").replace(/[^\d]/g, "");
       fallbackSettingsStore.metaPixel.metaAdAccountId = cleanedAcc ? `act_${cleanedAcc}` : "";
@@ -637,6 +643,22 @@ export async function saveSettingsInternal(
         fallbackSettingsStore.metaPixel.metaAdsTokenMask = preservedAdsToken ? maskMetaToken(preservedAdsToken) : "";
         const encryptedAdsToken = preservedAdsToken ? encryptForStorage(preservedAdsToken) : "";
 
+        const hasEncryptedAppSecretInDb = Boolean(
+          hasIncomingSecret(payload.metaPixel.metaAppSecret) ||
+            (typeof existingMeta.meta_app_secret_encrypted === "string" &&
+              existingMeta.meta_app_secret_encrypted.trim()),
+        );
+        const preservedAppSecret = hasIncomingSecret(payload.metaPixel.metaAppSecret)
+          ? (fallbackSettingsStore.metaPixel.metaAppSecret ?? "")
+          : decryptSecret(
+              typeof existingMeta.meta_app_secret_encrypted === "string" ? existingMeta.meta_app_secret_encrypted : "",
+            ) ||
+            (fallbackSettingsStore.metaPixel.metaAppSecret ?? "");
+        fallbackSettingsStore.metaPixel.metaAppSecret = preservedAppSecret;
+        fallbackSettingsStore.metaPixel.hasMetaAppSecret = Boolean(preservedAppSecret);
+        fallbackSettingsStore.metaPixel.metaAppSecretMask = preservedAppSecret ? maskMetaToken(preservedAppSecret) : "";
+        const encryptedAppSecret = preservedAppSecret ? encryptForStorage(preservedAppSecret) : "";
+
         mergedIntegrations.meta = {
           ...existingMetaWithoutToken,
           pixel_id: fallbackSettingsStore.metaPixel.pixelId,
@@ -652,6 +674,7 @@ export async function saveSettingsInternal(
           meta_ad_account_id: fallbackSettingsStore.metaPixel.metaAdAccountId ?? "",
           connected_ads_account_name: fallbackSettingsStore.metaPixel.connectedAdsAccountName ?? "",
           ads_connected_via: fallbackSettingsStore.metaPixel.adsConnectedVia ?? "",
+          ...(hasEncryptedAppSecretInDb || encryptedAppSecret ? { meta_app_secret_encrypted: encryptedAppSecret } : {}),
           ...(hasEncryptedAdsTokenInDb || encryptedAdsToken
             ? { meta_ads_access_token_encrypted: encryptedAdsToken }
             : {}),
@@ -1673,6 +1696,13 @@ export async function getAdminSettingsInternal(): Promise<AdminSettingsRecord> {
             fallbackSettingsStore.metaPixel.metaAdsAccessToken = decAds;
             fallbackSettingsStore.metaPixel.hasMetaAdsToken = Boolean(decAds);
             fallbackSettingsStore.metaPixel.metaAdsTokenMask = decAds ? maskMetaToken(decAds) : "";
+          }
+          if (typeof mt.meta_app_secret_encrypted === "string") {
+            const rawEncSecret = mt.meta_app_secret_encrypted.trim();
+            const decAppSecret = rawEncSecret ? decryptSecret(rawEncSecret) : "";
+            fallbackSettingsStore.metaPixel.metaAppSecret = decAppSecret;
+            fallbackSettingsStore.metaPixel.hasMetaAppSecret = Boolean(decAppSecret);
+            fallbackSettingsStore.metaPixel.metaAppSecretMask = decAppSecret ? maskMetaToken(decAppSecret) : "";
           }
         }
         if (data.integrations?.upsell && typeof data.integrations.upsell === "object") {

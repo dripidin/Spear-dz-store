@@ -138,6 +138,10 @@ export interface MetaSettingsSectionProps {
   onRetryOutboxEvent: (id: string) => void;
   metaAppId: string;
   onMetaAppIdChange: (value: string) => void;
+  metaAppSecret: string;
+  onMetaAppSecretChange: (value: string) => void;
+  hasSavedAppSecret: boolean;
+  appSecretMask?: string;
   metaAdAccountId: string;
   onMetaAdAccountIdChange: (value: string) => void;
   metaAdsToken: string;
@@ -286,6 +290,10 @@ export function MetaSettingsSection({
   onRetryOutboxEvent,
   metaAppId,
   onMetaAppIdChange,
+  metaAppSecret,
+  onMetaAppSecretChange,
+  hasSavedAppSecret,
+  appSecretMask,
   metaAdAccountId,
   onMetaAdAccountIdChange,
   metaAdsToken,
@@ -303,6 +311,7 @@ export function MetaSettingsSection({
   const [adsCampaigns, setAdsCampaigns] = React.useState<MetaAdsCampaignRow[]>([]);
   const [adsLastSync, setAdsLastSync] = React.useState<string | null>(null);
   const [showAdsToken, setShowAdsToken] = React.useState<boolean>(false);
+  const [showAppSecret, setShowAppSecret] = React.useState<boolean>(false);
   const [eventFilter, setEventFilter] = React.useState<MetaOutboxEventFilter>("all");
   const [rowsPerTable, setRowsPerTable] = React.useState<number>(DEFAULT_META_OUTBOX_ROWS_PER_TABLE);
   const tokenInputRef = React.useRef<HTMLInputElement | null>(null);
@@ -1057,6 +1066,47 @@ export function MetaSettingsSection({
                 className="w-full bg-background font-mono text-sm"
                 dir="ltr"
               />
+            </div>
+          </Field>
+
+          <Separator />
+
+          {/* Meta App Secret (encrypted server-side; optional override for Vercel env) */}
+          <Field className="gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
+            <FieldContent className="min-w-0 flex-1">
+              <FieldLabel htmlFor="meta-app-secret">سر تطبيق Meta (App Secret)</FieldLabel>
+              <FieldDescription className="text-start">
+                يُحفظ مشفراً على الخادم كبديل مباشر لمتغير `META_APP_SECRET` — مطلوب لتبادل رمز OAuth للتطبيق{" "}
+                <code className="font-mono">1192130623273217</code>.
+              </FieldDescription>
+              {hasSavedAppSecret && (
+                <div className="pt-1.5">
+                  <StatusDotText tone="success" label={`محفوظ: ${appSecretMask?.trim() || "••••••••"}`} />
+                </div>
+              )}
+            </FieldContent>
+            <div className="w-full shrink-0 space-y-2 md:w-80">
+              <Input
+                id="meta-app-secret"
+                type={showAppSecret ? "text" : "password"}
+                placeholder={hasSavedAppSecret ? "أدخل App Secret جديداً للاستبدال فقط" : "من App settings → Basic"}
+                value={metaAppSecret}
+                onChange={(e) => onMetaAppSecretChange(e.target.value)}
+                className="w-full bg-background font-mono text-sm"
+                dir="ltr"
+              />
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => setShowAppSecret((p) => !p)}
+                  aria-pressed={showAppSecret}
+                >
+                  {showAppSecret ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+                  <span>{showAppSecret ? "إخفاء" : "إظهار"}</span>
+                </Button>
+              </div>
             </div>
           </Field>
 

@@ -5,6 +5,7 @@ import {
   completeMetaOAuthExchange,
   META_OAUTH_CALLBACK_PATH,
   META_OAUTH_STATE_COOKIE_NAME,
+  MetaOAuthDiagnosticError,
   type MetaOAuthTarget,
   verifySignedMetaOAuthState,
 } from "@/lib/integrations/meta/oauth";
@@ -81,11 +82,22 @@ export async function GET(request: NextRequest) {
       status: "connected",
       ...(completed.warning ? { reason: completed.warning } : {}),
     });
-  } catch {
+  } catch (err: unknown) {
+    let reason = "token_exchange_failed";
+    if (err instanceof MetaOAuthDiagnosticError) {
+      reason = err.reasonCode;
+    } else if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) {
+      reason = "meta_network_timeout";
+    }
+    console.warn("[meta-oauth/callback] exchange error:", {
+      target: verified.target,
+      reason,
+      errName: err instanceof Error ? err.name : "unknown",
+    });
     return redirectToSettings(request, {
       target: verified.target,
       status: "error",
-      reason: "token_exchange_failed",
+      reason,
     });
   }
 }
