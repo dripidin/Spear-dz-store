@@ -1800,7 +1800,7 @@ export function SettingsIntegrations() {
                       ━━━━━━━━━━━━━━━━━━
                       <br />🆔 رقم الطلب: SPDZ-20400
                       <br />👤 الاسم الكامل: أمين بن علي
-                      <br />📱 رقم الهاتف: 0555000000
+                      <br />📱 رقم الهاتف: 0550123456
                       <br />📍 الولاية والبلدية: 16 - الجزائر العاصمة — باب الزوار
                       <br />🚚 نوع التوصيل: توصيل للمكتب (Stop Desk)
                       <br />📦 العرض والكمية: 1 قطعة — عرض النخبة 5 في 1 (PACK HIGH-TECH 5 EN 1)
@@ -1808,7 +1808,8 @@ export function SettingsIntegrations() {
                       <br />
                       ━━━━━━━━━━━━━━━━━━
                       <br />💰 المجموع الكلي (COD): 20,850 د.ج
-                      <br />👉 https://spear-dz.com/dashboard/orders?orderId=SPDZ-20400
+                      <br />👉 {(process.env.NEXT_PUBLIC_APP_URL || "https://speardz.vercel.app").replace(/\/+$/, "")}
+                      /dashboard/orders?orderId=SPDZ-20400
                     </div>
                   )}
                 </div>

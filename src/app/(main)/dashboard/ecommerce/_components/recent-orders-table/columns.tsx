@@ -23,6 +23,7 @@ import {
   XCircle,
 } from "lucide-react";
 
+import { OrderWhatsAppButton } from "@/components/conversion/order-whatsapp-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -63,8 +64,8 @@ function OperationalStatusBadge({
   carrierStatus?: string | null;
   trackingCode?: string | null;
 }) {
-  const s = (status || "").toLowerCase();
-  const cs = (carrierStatus || "").toLowerCase();
+  const s = (status ?? "").toLowerCase();
+  const cs = (carrierStatus ?? "").toLowerCase();
   const bucket = resolveOperationalOrderBucket({
     status,
     in_redex: inRedex,
@@ -418,9 +419,8 @@ export function createRecentOrdersColumns(
           <div className="flex w-full justify-end items-center gap-1">
             {/* Outcome row: Received / Returned / Cancelled (ORVA status only, no courier call) */}
             {onUpdateStatus && (
-              <div
-                className="flex items-center gap-1 border-s ps-1 ms-0.5"
-                role="group"
+              <fieldset
+                className="m-0 flex items-center gap-1 border-0 border-s p-0 ps-1 ms-0.5"
                 aria-label="تغيير حالة الطلبية"
               >
                 {availableStatuses.includes("delivered") && (
@@ -462,7 +462,7 @@ export function createRecentOrdersColumns(
                     <span>إلغاء</span>
                   </Button>
                 )}
-              </div>
+              </fieldset>
             )}
 
             {/* Direct Switch Order Button in Row */}
@@ -508,6 +508,8 @@ export function createRecentOrdersColumns(
               />
               <span>{row.original.in_redex || row.original.redex_tracking_code ? "مُرسل" : "Push"}</span>
             </Button>
+
+            <OrderWhatsAppButton orderId={row.original.id} mode="admin" compact />
 
             <DropdownMenu>
               <DropdownMenuTrigger

@@ -22,11 +22,11 @@ export const DEFAULT_UPSELL_SETTINGS: UpsellSettingsConfig = {
   enabled: false,
   headlineAr: "عرض حصري لمرة واحدة فقط بعد طلبك!",
   subheadlineAr: "أضف هذه الإضافة لطلبك الحالي بضغطة واحدة وبنفس مصاريف التوصيل السابقة (0 د.ج شحن إضافي).",
-  offerPackId: "ORVA_UPSELL_ADDON",
-  offerProductName: "حقيبة تنظيم + طقم ملحقات ورشة إضافي",
+  offerPackId: "SPEAR_UPSELL_ADDON",
+  offerProductName: "سماعات رأس لاسلكية P9 + كابل شحن سريع 3 في 1",
   offerPriceDzd: 1950,
   offerOriginalPriceDzd: 3200,
-  offerImageUrl: "/images/orva-logo.png",
+  offerImageUrl: "/favicon.png",
   ctaTextAr: "أضف للطلبية بضغطة واحدة الآن",
   expiresMinutes: 15,
 };
@@ -59,19 +59,25 @@ export function sanitizeUpsellSettings(
   const expiresMinutes =
     Number.isFinite(rawExp) && rawExp >= 5 && rawExp <= 120 ? Math.round(rawExp) : fallback.expiresMinutes;
 
-  const packId =
+  const rawPackId =
     typeof obj.offerPackId === "string"
       ? obj.offerPackId
           .trim()
           .replace(/[^A-Za-z0-9_-]/g, "")
           .slice(0, 64)
       : fallback.offerPackId;
+  const packId = rawPackId === "ORVA_UPSELL_ADDON" ? fallback.offerPackId : rawPackId;
 
   const imageUrlRaw = typeof obj.offerImageUrl === "string" ? obj.offerImageUrl.trim() : "";
-  const safeImageUrl =
-    imageUrlRaw.startsWith("/") || imageUrlRaw.startsWith("https://")
-      ? imageUrlRaw.slice(0, 300)
-      : fallback.offerImageUrl;
+  let safeImageUrl = fallback.offerImageUrl;
+  if (
+    imageUrlRaw &&
+    imageUrlRaw !== "/images/orva-logo.png" &&
+    imageUrlRaw !== "/images/orva-logo.svg" &&
+    (imageUrlRaw.startsWith("/") || imageUrlRaw.startsWith("https://"))
+  ) {
+    safeImageUrl = imageUrlRaw.slice(0, 300);
+  }
 
   return {
     enabled: obj.enabled !== undefined ? Boolean(obj.enabled) : fallback.enabled,

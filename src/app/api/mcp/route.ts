@@ -7,6 +7,7 @@ import {
   ORVA_CONTACT_EMAIL,
   ORVA_CONTACT_PHONE,
   ORVA_WHATSAPP_URL,
+  SPEAR_CONTACT_PHONE_DISPLAY,
 } from "@/lib/seo/storefront-schema";
 import { ALGERIA_69_WILAYAS } from "@/lib/types/checkout";
 
@@ -201,8 +202,10 @@ export async function POST(request: NextRequest) {
         name: "SPEAR DZ Algeria | سبير ديزاد",
         website: `${ORVA_CANONICAL_ORIGIN}/`,
         telephone: ORVA_CONTACT_PHONE,
+        telephoneDisplay: SPEAR_CONTACT_PHONE_DISPLAY,
         email: ORVA_CONTACT_EMAIL,
         whatsapp: ORVA_WHATSAPP_URL,
+        whatsappDisplay: SPEAR_CONTACT_PHONE_DISPLAY,
         pages: {
           about: `${ORVA_CANONICAL_ORIGIN}/about/`,
           contact: `${ORVA_CANONICAL_ORIGIN}/contact/`,

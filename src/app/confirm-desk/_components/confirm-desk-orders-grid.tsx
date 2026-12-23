@@ -4,6 +4,7 @@ import { useMemo } from "react";
 
 import { type ColumnDef, useTable } from "@tanstack/react-table";
 
+import { OrderWhatsAppButton } from "@/components/conversion/order-whatsapp-button";
 import { Badge } from "@/components/reui/badge";
 import {
   DataGrid,
@@ -70,6 +71,7 @@ export function ConfirmDeskOrdersGrid({
             <Button type="button" size="sm" variant="ghost" onClick={() => onRemark(row.original.id)}>
               ملاحظة
             </Button>
+            <OrderWhatsAppButton orderId={row.original.id} mode="member" compact />
           </div>
         ),
       },

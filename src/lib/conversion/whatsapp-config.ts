@@ -91,9 +91,9 @@ export function sanitizeWhatsAppSettings(
     mode = modeRaw;
   }
 
-  const businessDigits = String(obj.businessPhoneNumber ?? fallback.businessPhoneNumber)
-    .replace(/[^\d]/g, "")
-    .slice(0, 18);
+  const rawBusinessPhone = String(obj.businessPhoneNumber ?? fallback.businessPhoneNumber);
+  const normalizedBusiness = normalizeAlgerianPhoneForWhatsApp(rawBusinessPhone);
+  const businessDigits = (normalizedBusiness ?? rawBusinessPhone.replace(/[^\d]/g, "")).slice(0, 18);
   const cloudPhoneNumberId = String(obj.cloudPhoneNumberId ?? fallback.cloudPhoneNumberId)
     .replace(/[^\d]/g, "")
     .slice(0, 32);
@@ -143,10 +143,19 @@ export function renderWhatsAppTemplate(template: string, vars: WhatsAppTemplateV
   return template
     .replaceAll("{customerName}", (vars.customerName ?? "عميلنا الكريم").trim() || "عميلنا الكريم")
     .replaceAll("{orderId}", (vars.orderId ?? "").trim() || "—")
-    .replaceAll("{productName}", (vars.productName ?? "").trim() || "منتج ORVA")
+    .replaceAll("{productName}", (vars.productName ?? "").trim() || "منتج SPEAR DZ")
     .replaceAll("{totalDzd}", formattedTotal)
     .replaceAll("{wilayaName}", (vars.wilayaName ?? "").trim() || "ولايتك")
     .replaceAll("{trackingCode}", (vars.trackingCode ?? "").trim() || "قيد التجهيز");
+}
+
+/** Builds a clean `https://wa.me/...` link for the store's support number (`213784443486` default). */
+export function buildSupportWhatsAppMeUrl(businessPhoneNumber?: string | null, message?: string): string {
+  const normalized = normalizeAlgerianPhoneForWhatsApp(businessPhoneNumber ?? "");
+  const fallbackDigits = String(businessPhoneNumber ?? "").replace(/[^\d]/g, "");
+  const phone = normalized ?? (fallbackDigits.length >= 8 ? fallbackDigits : "213784443486");
+  const cleanMsg = typeof message === "string" ? message.trim() : "";
+  return cleanMsg ? `https://wa.me/${phone}?text=${encodeURIComponent(cleanMsg)}` : `https://wa.me/${phone}`;
 }
 
 export function buildWhatsAppMeUrl(params: { phone: string; message: string }): string | null {

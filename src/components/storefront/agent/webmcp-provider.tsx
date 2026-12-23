@@ -3,6 +3,12 @@
 import { useEffect } from "react";
 
 import type { NavProduct } from "@/lib/catalog/types";
+import {
+  SPEAR_CONTACT_EMAIL,
+  SPEAR_CONTACT_PHONE,
+  SPEAR_CONTACT_PHONE_DISPLAY,
+  SPEAR_WHATSAPP_URL,
+} from "@/lib/seo/storefront-schema";
 
 interface WebMcpToolDefinition {
   name: string;
@@ -69,7 +75,8 @@ export function WebMcpProvider({ products = [] }: { products?: NavProduct[] }) {
       },
       {
         name: "get_wilaya_delivery_fees",
-        description: "Get Cash-on-Delivery shipping fee in DZD (home Domicile and Stop Desk) for an Algerian wilaya (1-58).",
+        description:
+          "Get Cash-on-Delivery shipping fee in DZD (home Domicile and Stop Desk) for an Algerian wilaya (1-58).",
         inputSchema: {
           type: "object",
           properties: {
@@ -116,6 +123,25 @@ export function WebMcpProvider({ products = [] }: { products?: NavProduct[] }) {
             content: [{ type: "text", text: JSON.stringify(json) }],
           };
         },
+      },
+      {
+        name: "get_store_support_info",
+        description: "Get official SPEAR DZ Algeria customer support phone, WhatsApp link, and email.",
+        inputSchema: { type: "object", properties: {} },
+        execute: async () => ({
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify({
+                brand: "SPEAR DZ",
+                phone: SPEAR_CONTACT_PHONE,
+                phoneDisplay: SPEAR_CONTACT_PHONE_DISPLAY,
+                whatsappUrl: SPEAR_WHATSAPP_URL,
+                email: SPEAR_CONTACT_EMAIL,
+              }),
+            },
+          ],
+        }),
       },
     ];
 

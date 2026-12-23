@@ -48,7 +48,7 @@ export async function sendWhatsAppCloudMessage(params: {
     return { success: false, error: "رقم هاتف العميل غير صالح للإرسال عبر واتساب.", httpStatus: 400 };
   }
 
-  const endpoint = `https://graph.facebook.com/v21.0/${cleanId}/messages`;
+  const endpoint = `https://graph.facebook.com/v25.0/${cleanId}/messages`;
   await assertSafeExternalHttpsUrl(endpoint);
 
   try {
@@ -68,17 +68,26 @@ export async function sendWhatsAppCloudMessage(params: {
           body: params.message.trim().slice(0, 1500),
         },
       }),
+      signal: AbortSignal.timeout(8_000),
     });
 
     const data = (await res.json().catch(() => ({}))) as {
       messages?: Array<{ id?: string }>;
-      error?: { message?: string };
+      error?: { code?: number; message?: string };
     };
 
     if (!res.ok) {
+      const code = data.error?.code;
+      let friendlyError = data.error?.message ?? `WhatsApp Cloud HTTP ${res.status}`;
+      if (code === 131047) {
+        friendlyError =
+          "تعذر إرسال نص حر خارج نافذة الـ 24 ساعة في WhatsApp Cloud API — استخدم قالب Meta معتمداً أو رابط wa.me.";
+      } else if (code === 190) {
+        friendlyError = "انتهت صلاحية رمز WhatsApp Cloud Access Token أو أنه غير صالح.";
+      }
       return {
         success: false,
-        error: data.error?.message ?? `WhatsApp Cloud HTTP ${res.status}`,
+        error: friendlyError,
         httpStatus: res.status,
       };
     }

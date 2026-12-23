@@ -2,7 +2,17 @@
 
 import * as React from "react";
 
-import { CheckCircle2, Loader2, MessageCircle, Save, Sparkles, Trash2 } from "lucide-react";
+import {
+  CheckCircle2,
+  ExternalLink,
+  Loader2,
+  MessageCircle,
+  RotateCcw,
+  Save,
+  Send,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -12,8 +22,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import type { UpsellSettingsConfig } from "@/lib/conversion/upsell-config";
-import type { WhatsAppSettingsConfig } from "@/lib/conversion/whatsapp-config";
+import { DEFAULT_UPSELL_SETTINGS, type UpsellSettingsConfig } from "@/lib/conversion/upsell-config";
+import {
+  buildSupportWhatsAppMeUrl,
+  DEFAULT_WHATSAPP_SETTINGS,
+  DEFAULT_WHATSAPP_TEMPLATES,
+  normalizeAlgerianPhoneForWhatsApp,
+  renderWhatsAppTemplate,
+  type WhatsAppSettingsConfig,
+} from "@/lib/conversion/whatsapp-config";
 
 interface WhatsAppUpsellSettingsCardProps {
   whatsapp: WhatsAppSettingsConfig;
@@ -34,6 +51,8 @@ export function WhatsAppUpsellSettingsCard({
 }: WhatsAppUpsellSettingsCardProps) {
   const [wa, setWa] = React.useState<WhatsAppSettingsConfig>(whatsapp);
   const [up, setUp] = React.useState<UpsellSettingsConfig>(upsell);
+  const [cloudTesting, setCloudTesting] = React.useState(false);
+  const [waTestResult, setWaTestResult] = React.useState<{ type: "success" | "error"; message: string } | null>(null);
 
   React.useEffect(() => {
     setWa(whatsapp);
@@ -53,6 +72,91 @@ export function WhatsAppUpsellSettingsCard({
     }));
   };
 
+  const cloudReady = Boolean(
+    wa.cloudApiEnabled && wa.cloudPhoneNumberId.trim() && (wa.cloudAccessToken?.trim() || wa.hasCloudAccessToken),
+  );
+  const normalizedSupportPhone = normalizeAlgerianPhoneForWhatsApp(wa.businessPhoneNumber) ?? "213784443486";
+  const hasLegacyOrvaBranding =
+    wa.templates.confirm.includes("ORVA") ||
+    wa.templates.abandoned.includes("ORVA") ||
+    up.offerPackId === "ORVA_UPSELL_ADDON" ||
+    up.offerImageUrl.includes("orva-logo");
+
+  const handleApplySpearBranding = async () => {
+    const cleanedWa: WhatsAppSettingsConfig = {
+      ...wa,
+      businessPhoneNumber: normalizedSupportPhone,
+      templates: {
+        ...DEFAULT_WHATSAPP_TEMPLATES,
+      },
+    };
+    const cleanedUp: UpsellSettingsConfig = {
+      ...up,
+      offerPackId: up.offerPackId === "ORVA_UPSELL_ADDON" ? DEFAULT_UPSELL_SETTINGS.offerPackId : up.offerPackId,
+      offerProductName:
+        up.offerPackId === "ORVA_UPSELL_ADDON" ? DEFAULT_UPSELL_SETTINGS.offerProductName : up.offerProductName,
+      offerImageUrl: up.offerImageUrl.includes("orva-logo") ? DEFAULT_UPSELL_SETTINGS.offerImageUrl : up.offerImageUrl,
+    };
+    setWa(cleanedWa);
+    setUp(cleanedUp);
+    setWaTestResult(null);
+    await onSave({ whatsapp: cleanedWa, upsell: cleanedUp });
+  };
+
+  const handleOpenWaMeTest = () => {
+    const sampleMessage = renderWhatsAppTemplate(wa.templates.confirm, {
+      customerName: "أمين بن علي",
+      orderId: "SPDZ-TEST",
+      productName: "عرض النخبة 5 في 1",
+      totalDzd: 20850,
+      wilayaName: "الجزائر العاصمة",
+    });
+    const url = buildSupportWhatsAppMeUrl(normalizedSupportPhone, sampleMessage);
+    window.open(url, "_blank", "noopener,noreferrer");
+    setWaTestResult({
+      type: "success",
+      message: `تم فتح رابط wa.me التجريبي للرقم ${normalizedSupportPhone} بالقالب المحدّث.`,
+    });
+  };
+
+  const handleTestCloudApi = async () => {
+    setCloudTesting(true);
+    setWaTestResult(null);
+    try {
+      const res = await fetch("/api/orders/whatsapp", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          test: true,
+          channel: "cloud_api",
+          templateKey: "confirm",
+          testPhone: normalizedSupportPhone,
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        success?: boolean;
+        providerMessageId?: string;
+        error?: string;
+      } | null;
+      if (!res.ok || !data?.success) {
+        setWaTestResult({
+          type: "error",
+          message: data?.error ?? "تعذر الإرسال عبر WhatsApp Cloud API.",
+        });
+        return;
+      }
+      setWaTestResult({
+        type: "success",
+        message: `تم إرسال رسالة تجريبية عبر WhatsApp Cloud API بنجاح (${data.providerMessageId ?? "OK"}).`,
+      });
+    } catch {
+      setWaTestResult({ type: "error", message: "تعذر الاتصال بنقطة فحص WhatsApp Cloud API." });
+    } finally {
+      setCloudTesting(false);
+    }
+  };
+
   return (
     <div className="space-y-5" dir="rtl">
       {/* 1. Dual WhatsApp Suite */}
@@ -68,7 +172,28 @@ export function WhatsAppUpsellSettingsCard({
                 روابط wa.me المجانية متاحة فوراً دائماً؛ ويمكن ربط Meta WhatsApp Cloud API للإرسال الآلي من الخادم.
               </CardDescription>
             </div>
-            <Badge variant={wa.enabled ? "default" : "secondary"}>{wa.enabled ? "مفعّل" : "معطّل"}</Badge>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge
+                variant="outline"
+                className={
+                  wa.enabled
+                    ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                    : "text-muted-foreground"
+                }
+              >
+                {wa.enabled ? "wa.me مفعّل" : "معطّل"}
+              </Badge>
+              <Badge
+                variant="outline"
+                className={
+                  cloudReady
+                    ? "border-blue-500/40 bg-blue-500/10 text-blue-700 dark:text-blue-300"
+                    : "text-muted-foreground"
+                }
+              >
+                {cloudReady ? "Cloud API جاهز" : "Cloud غير مربوط"}
+              </Badge>
+            </div>
           </div>
         </CardHeader>
 
@@ -195,12 +320,54 @@ export function WhatsAppUpsellSettingsCard({
             </div>
           </div>
 
-          <div className="text-[11px] text-muted-foreground">
-            المتغيرات المدعومة: <code className="font-mono">{"{customerName}"}</code>،{" "}
-            <code className="font-mono">{"{orderId}"}</code>، <code className="font-mono">{"{productName}"}</code>،{" "}
-            <code className="font-mono">{"{totalDzd}"}</code>، <code className="font-mono">{"{wilayaName}"}</code>،{" "}
-            <code className="font-mono">{"{trackingCode}"}</code>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
+            <div className="text-[11px] text-muted-foreground">
+              المتغيرات المدعومة: <code className="font-mono">{"{customerName}"}</code>،{" "}
+              <code className="font-mono">{"{orderId}"}</code>، <code className="font-mono">{"{productName}"}</code>،{" "}
+              <code className="font-mono">{"{totalDzd}"}</code>، <code className="font-mono">{"{wilayaName}"}</code>،{" "}
+              <code className="font-mono">{"{trackingCode}"}</code>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {hasLegacyOrvaBranding && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={saving}
+                  onClick={() => void handleApplySpearBranding()}
+                  className="gap-1.5 border-amber-500/40 text-amber-700 hover:bg-amber-500/10 dark:text-amber-300"
+                >
+                  <RotateCcw className="size-3.5" aria-hidden="true" />
+                  <span>ترقية النصوص والبيانات إلى SPEAR DZ وحفظها</span>
+                </Button>
+              )}
+              <Button type="button" size="sm" variant="outline" onClick={handleOpenWaMeTest} className="gap-1.5">
+                <ExternalLink className="size-3.5 text-emerald-600" aria-hidden="true" />
+                <span>تجربة رابط wa.me الآن</span>
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={cloudTesting || !cloudReady}
+                onClick={() => void handleTestCloudApi()}
+                className="gap-1.5"
+              >
+                {cloudTesting ? (
+                  <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Send className="size-3.5 text-blue-600" aria-hidden="true" />
+                )}
+                <span>اختبار Cloud API</span>
+              </Button>
+            </div>
           </div>
+
+          {waTestResult && (
+            <Alert variant={waTestResult.type === "error" ? "destructive" : "default"}>
+              <AlertDescription className="text-xs">{waTestResult.message}</AlertDescription>
+            </Alert>
+          )}
         </CardContent>
       </Card>
 
@@ -308,7 +475,17 @@ export function WhatsAppUpsellSettingsCard({
             <Button
               type="button"
               disabled={saving}
-              onClick={() => void onSave({ whatsapp: wa, upsell: up })}
+              onClick={() =>
+                void onSave({
+                  whatsapp: {
+                    ...wa,
+                    businessPhoneNumber:
+                      normalizeAlgerianPhoneForWhatsApp(wa.businessPhoneNumber) ??
+                      (wa.businessPhoneNumber || DEFAULT_WHATSAPP_SETTINGS.businessPhoneNumber),
+                  },
+                  upsell: up,
+                })
+              }
               className="gap-1.5"
             >
               {saving ? (

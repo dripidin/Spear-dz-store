@@ -3,7 +3,14 @@ import {
   ORVA_LEGAL_PHONE_DISPLAY,
   ORVA_LEGAL_WHATSAPP_URL,
 } from "../../src/components/storefront/legal/legal-constants";
-import { DEFAULT_WHATSAPP_SETTINGS, DEFAULT_WHATSAPP_TEMPLATES } from "../../src/lib/conversion/whatsapp-config";
+import { DEFAULT_UPSELL_SETTINGS, sanitizeUpsellSettings } from "../../src/lib/conversion/upsell-config";
+import {
+  buildSupportWhatsAppMeUrl,
+  DEFAULT_WHATSAPP_SETTINGS,
+  DEFAULT_WHATSAPP_TEMPLATES,
+  renderWhatsAppTemplate,
+  sanitizeWhatsAppSettings,
+} from "../../src/lib/conversion/whatsapp-config";
 import { buildMetaOutboxLogBuckets, type MetaOutboxRowLike } from "../../src/lib/integrations/meta/outbox-log-view";
 import {
   formatSupportTelTarget,
@@ -132,6 +139,36 @@ function runTests() {
       !metaUiSrc.includes("outboxEvents.slice(0, 10)") &&
       metaUiSrc.includes("lg:grid-cols-3"),
     "Meta CAPI API and Settings UI support 100-event fetch, balanced per-event loading, and 3-column tables",
+  );
+
+  // 6. WhatsApp normalization, template fallback, Upsell migration & order-table wiring
+  const sanitizedWa = sanitizeWhatsAppSettings({ businessPhoneNumber: "0784443486" });
+  const upgradedUpsell = sanitizeUpsellSettings({
+    offerPackId: "ORVA_UPSELL_ADDON",
+    offerImageUrl: "/images/orva-logo.png",
+  });
+  const waRouteSrc = fs.readFileSync(path.join(process.cwd(), "src/app/api/orders/whatsapp/route.ts"), "utf8");
+  const ordersColsSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/app/(main)/dashboard/ecommerce/_components/recent-orders-table/columns.tsx"),
+    "utf8",
+  );
+  const confirmGridSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/app/confirm-desk/_components/confirm-desk-orders-grid.tsx"),
+    "utf8",
+  );
+  const renderedFallback = renderWhatsAppTemplate("{productName}", {});
+  verify(
+    sanitizedWa.businessPhoneNumber === "213784443486" &&
+      buildSupportWhatsAppMeUrl("0784443486", "test") === "https://wa.me/213784443486?text=test" &&
+      renderedFallback === "منتج SPEAR DZ" &&
+      DEFAULT_UPSELL_SETTINGS.offerPackId === "SPEAR_UPSELL_ADDON" &&
+      upgradedUpsell.offerPackId === "SPEAR_UPSELL_ADDON" &&
+      upgradedUpsell.offerImageUrl === "/favicon.png" &&
+      !waRouteSrc.includes("total_amount") &&
+      waRouteSrc.includes("normalizeOrvaOrder") &&
+      ordersColsSrc.includes("OrderWhatsAppButton") &&
+      confirmGridSrc.includes("OrderWhatsAppButton"),
+    "WhatsApp phone normalization, SPEAR DZ upsell defaults, order total resolution, and Orders/ConfirmDesk buttons work cleanly",
   );
 
   console.log(`\nPASS: ${passed}/${passed} support & Meta log checks succeeded.`);
