@@ -83,6 +83,7 @@ export function ConfirmDeskOrdersGrid({
     features: dataGridFeatures,
     data: orders,
     columns,
+    autoResetPageIndex: false,
     getRowId: (row) => row.id,
   });
 

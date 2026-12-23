@@ -194,6 +194,8 @@ function exportOrdersToCsv(ordersToExport: OrderRow[], filenamePrefix = "orva-or
 export function RecentOrders() {
   const [orders, setOrders] = React.useState<OrderRow[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
+  const hasLoadedRef = React.useRef(false);
+  const lastOrdersSignatureRef = React.useRef("");
   const [loadError, setLoadError] = React.useState<string | null>(null);
   const [searchQuery, setSearchQuery] = React.useState("");
   const [activeFilter, setActiveFilter] = React.useState<OrderFilter>("All");
@@ -257,7 +259,9 @@ export function RecentOrders() {
   });
 
   const fetchOrders = React.useCallback(async () => {
-    setIsLoading(true);
+    if (!hasLoadedRef.current) {
+      setIsLoading(true);
+    }
     setLoadError(null);
 
     try {
@@ -275,6 +279,17 @@ export function RecentOrders() {
         (order) => !order.isSpam,
       );
       const sourceOrders = mergedSource;
+      const nextSignature = sourceOrders
+        .map(
+          (o) =>
+            `${o.id}:${o.status}:${o.carrierStatus ?? ""}:${o.redexTrackingCode ?? ""}:${o.customer ?? ""}:${o.grandTotalDzd ?? ""}:${o.strengthBars ?? ""}:${o.riskScore ?? ""}:${o.customerTrustStatus ?? ""}:${o.conversionArchived ? "1" : "0"}`,
+        )
+        .join("\n");
+      if (hasLoadedRef.current && nextSignature === lastOrdersSignatureRef.current) {
+        return;
+      }
+      lastOrdersSignatureRef.current = nextSignature;
+      hasLoadedRef.current = true;
       setOrders(
         sourceOrders.map((order) => {
           const { conversions, isSwitched, count } = extractConversionsFromRemarks(order.remarks);
@@ -421,6 +436,8 @@ export function RecentOrders() {
       const targetOrderId = params.get("orderId");
       if (targetOrderId && targetOrderId.trim()) {
         const cleanTarget = targetOrderId.trim().toLowerCase();
+        if (autoOpenedOrderIdRef.current === cleanTarget) return;
+
         setSearchQuery(targetOrderId.trim());
         setActiveFilter("All");
 
@@ -430,7 +447,7 @@ export function RecentOrders() {
             (o.rawOrder?.order_id && String(o.rawOrder.order_id).toLowerCase() === cleanTarget) ||
             (o.rawOrder?.id && String(o.rawOrder.id).toLowerCase() === cleanTarget),
         );
-        if (match && autoOpenedOrderIdRef.current !== cleanTarget) {
+        if (match) {
           autoOpenedOrderIdRef.current = cleanTarget;
           setSelectedOrderForDetails(match);
           setDetailsDrawerOpen(true);
@@ -1097,6 +1114,7 @@ export function RecentOrders() {
     features: dataTableFeatures,
     columns,
     data: filteredOrders,
+    autoResetPageIndex: false,
     state: {
       pagination,
       rowSelection,
@@ -1107,6 +1125,15 @@ export function RecentOrders() {
     onSortingChange: setSorting,
     getRowId: (row) => row.id,
   });
+
+  // Only clamp pageIndex if filtered data shrinks below the active page; never snap back to page 1 on polling/SSE updates.
+  React.useEffect(() => {
+    if (!hasLoadedRef.current) return;
+    const maxPageIndex = Math.max(0, Math.ceil(filteredOrders.length / pagination.pageSize) - 1);
+    if (pagination.pageIndex > maxPageIndex) {
+      setPagination((prev) => (prev.pageIndex > maxPageIndex ? { ...prev, pageIndex: maxPageIndex } : prev));
+    }
+  }, [filteredOrders.length, pagination.pageIndex, pagination.pageSize]);
 
   // Selection is keyed by order id, so it survives pagination, filters and the 30s auto-refresh.
   const selectedIds = React.useMemo(
@@ -1723,6 +1750,7 @@ export function RecentOrders() {
 
           <div className="flex items-center gap-2">
             <Button
+              type="button"
               variant="outline"
               size="xs"
               onClick={() => table.previousPage()}
@@ -1735,6 +1763,7 @@ export function RecentOrders() {
               صفحة {table.state.pagination.pageIndex + 1} من {Math.max(1, table.getPageCount())}
             </span>
             <Button
+              type="button"
               variant="outline"
               size="xs"
               onClick={() => table.nextPage()}
