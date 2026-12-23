@@ -128,7 +128,7 @@ export function StorefrontHeader({
   if (activeThemeTemplate === "spear_cupertino") {
     const displayBrand = brandName.trim().toUpperCase() === "SPEAR DZ" ? "SPEAR.DZ" : brandName;
     return (
-      <header aria-label="رأس متجر SPEAR DZ" className="w-full overflow-x-clip bg-white">
+      <header className="w-full overflow-x-clip bg-white">
         <div className="mx-auto flex w-full max-w-xl flex-wrap items-center justify-between gap-2 px-4 pt-3 pb-2 text-[#515f74] text-xs">
           <Link href="/" className="flex items-center gap-1.5 font-medium text-[#1a1b1f] tracking-tight">
             <Image
@@ -147,9 +147,7 @@ export function StorefrontHeader({
           <div className="flex items-center gap-1.5 rounded-full bg-[#f4f3f8] px-2.5 py-1 font-medium text-[#1a1b1f] text-[11px]">
             <span aria-hidden="true">🇩🇿</span>
             <span>
-              {activeLocale === "fr"
-                ? "Livraison 58 Wilayas • Paiement COD"
-                : "توصيل 58 ولاية • الدفع عند الاستلام"}
+              {activeLocale === "fr" ? "Livraison 58 Wilayas • Paiement COD" : "توصيل 69 ولاية • الدفع عند الاستلام"}
             </span>
           </div>
         </div>

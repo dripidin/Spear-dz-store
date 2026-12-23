@@ -92,6 +92,24 @@ async function runTests() {
     assert.match(agents, /CONSTRAINTS\.md/);
   });
 
+  await test("Storefront API fetches include trailing slashes and header/product copy says 69 ولاية", () => {
+    const form = readRepoFile("src/components/storefront/checkout/embedded-cod-order-form.tsx");
+    assert.match(form, /\/api\/delivery-communes\/\?wilaya=/);
+    assert.match(form, /"\/api\/delivery-coverage\/"/);
+    assert.match(form, /"\/api\/abandoned-orders\/"/);
+
+    const officesHook = readRepoFile("src/lib/use-delivery-offices.ts");
+    assert.match(officesHook, /\/api\/delivery-offices\/\?wilaya=/);
+
+    const header = readRepoFile("src/components/storefront/layout/storefront-header.tsx");
+    assert.match(header, /69 ولاية/);
+    assert.doesNotMatch(header, /58 ولاية/);
+
+    const productView = readRepoFile("src/components/storefront/pack/spear-cupertino-product-view.tsx");
+    assert.match(productView, /69 ولاية/);
+    assert.doesNotMatch(productView, /58 ولاية/);
+  });
+
   console.log(`\nALL ${passed} PERFORMANCE & LOCK TESTS PASSED`);
 }
 

@@ -254,6 +254,13 @@ async function runTests() {
     assert.equal(calls.length, 1);
     const dataArr = calls[0].data as Array<{ user_data: Record<string, unknown> }>;
     assert.equal(dataArr[0].user_data.fbc, undefined);
+    assert.equal(dataArr[0].user_data.fbp, undefined, "Server must not synthesize a conflicting _fbp on first visit");
+    const setCookies = res.headers.getSetCookie?.() ?? [];
+    assert.equal(
+      setCookies.some((c) => c.startsWith("_fbp=")),
+      false,
+      "Funnel endpoint must never Set-Cookie _fbp",
+    );
   });
 
   await test("Receipt email HMAC tokens verify strictly and handler persists consent without extra Purchase events", async () => {

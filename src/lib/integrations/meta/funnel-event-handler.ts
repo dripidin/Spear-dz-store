@@ -15,7 +15,12 @@ import { z } from "zod";
 import { HEADLESS_USER_AGENT_REGEX, passesInitiateCheckoutHumanGate } from "@/lib/analytics/meta-pixel";
 import { getServerMetaConfig, type ServerMetaConfig } from "@/lib/integrations/meta/capi-service";
 import { buildMetaFunnelCustomData } from "@/lib/integrations/meta/custom-data";
-import { buildMetaUserData, sanitizeEventSourceUrl, validateMetaFbcPayload } from "@/lib/integrations/meta/hashing";
+import {
+  buildMetaUserData,
+  isValidMetaFbp,
+  sanitizeEventSourceUrl,
+  validateMetaFbcPayload,
+} from "@/lib/integrations/meta/hashing";
 import { type MetaCookieToSet, resolveServerMetaParams } from "@/lib/integrations/meta/param-builder";
 import { extractTrustedClientIp } from "@/lib/security/client-ip";
 
@@ -38,6 +43,7 @@ const funnelEventSchema = z.object({
   valueDzd: z.number().finite().min(0).max(50_000_000).optional(),
   eventSourceUrl: z.string().trim().max(1024).optional(),
   visitorId: z.string().trim().max(64).optional(),
+  fbp: z.string().trim().max(255).optional(),
   queryFbclid: z.string().trim().max(2000).optional(),
   honeypot: z.string().max(200).optional(),
   gateSignals: z
@@ -127,7 +133,8 @@ function resolvePreferredClientIp(request: NextRequest): string | undefined {
 function attachSafeMetaCookies(response: NextResponse, cookiesToSet: MetaCookieToSet[] | undefined, isSecure: boolean) {
   if (!Array.isArray(cookiesToSet) || cookiesToSet.length === 0) return;
   for (const cookie of cookiesToSet) {
-    if (cookie.name !== "_fbc" && cookie.name !== "_fbp") continue;
+    // Only set `_fbc`; let Meta's `fbevents.js` remain the single owner of `_fbp` to avoid dual cookies.
+    if (cookie.name !== "_fbc") continue;
     response.cookies.set(cookie.name, cookie.value, {
       path: "/",
       maxAge: cookie.maxAge,
@@ -239,12 +246,21 @@ export async function handleMetaFunnelEventRequest(
         ? data.visitorId
         : undefined;
 
+  const rawCookieFbp = readCookie("_fbp");
+  const rawBodyFbp = typeof data.fbp === "string" ? data.fbp.trim() : "";
+  const effectiveFbp =
+    rawCookieFbp && isValidMetaFbp(rawCookieFbp)
+      ? rawCookieFbp
+      : rawBodyFbp && isValidMetaFbp(rawBodyFbp)
+        ? rawBodyFbp
+        : undefined;
+
   const resolvedParams = resolveServerMetaParams({
     host,
     refererUrl: data.eventSourceUrl || refererUrl,
     cookies: {
       _fbc: readCookie("_fbc"),
-      _fbp: readCookie("_fbp"),
+      _fbp: effectiveFbp,
     },
     queryFbclid: data.queryFbclid,
     clientIp,
@@ -253,7 +269,7 @@ export async function handleMetaFunnelEventRequest(
   const userData = buildMetaUserData({
     country: "dz",
     visitorId: candidateVid,
-    fbp: resolvedParams.fbp,
+    fbp: effectiveFbp,
     fbc: resolvedParams.fbc,
     fbclid: resolvedParams.fbclid,
     clientIpAddress: clientIp,

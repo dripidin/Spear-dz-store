@@ -382,7 +382,7 @@ export function SpearCupertinoProductView({
             <div className="rounded-2xl bg-[#f4f3f8] p-3.5 text-xs">
               <div className="flex items-center gap-1.5 font-bold text-[#1a1b1f]">
                 <Truck className="size-4 shrink-0 text-black" />
-                <span>توصيل سريع 58 ولاية</span>
+                <span>توصيل سريع 69 ولاية</span>
               </div>
               <p className="mt-1 text-[#515f74] text-[11px] leading-relaxed">
                 للمنزل أو مكتب التوصيل مع متابعة فورية للطرد.

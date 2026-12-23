@@ -237,6 +237,44 @@ function readValidQueryFbclidFromLocation(): string | undefined {
   return undefined;
 }
 
+function readFbpFromDocumentCookie(): string | undefined {
+  if (typeof document === "undefined" || !document.cookie) return undefined;
+  try {
+    const match = document.cookie.match(/(?:^|;\s*)_fbp=([^;]+)/);
+    const val = match?.[1] ? decodeURIComponent(match[1].trim()) : "";
+    return /^fb\.[0-2]\.[1-9]\d{9,12}\.[A-Za-z0-9_.-]+$/.test(val) ? val : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function waitForBrowserFbp(maxWaitMs = 900): Promise<string | undefined> {
+  const immediate = readFbpFromDocumentCookie();
+  if (immediate || typeof window === "undefined") {
+    return Promise.resolve(immediate);
+  }
+  return new Promise((resolve) => {
+    let done = false;
+    const timers: Array<ReturnType<typeof setTimeout>> = [];
+    const finish = (value?: string) => {
+      if (done) return;
+      done = true;
+      for (const t of timers) clearTimeout(t);
+      window.removeEventListener("orva:meta-pixel-loaded", check);
+      resolve(value);
+    };
+    const check = () => {
+      const fbp = readFbpFromDocumentCookie();
+      if (fbp) finish(fbp);
+    };
+    window.addEventListener("orva:meta-pixel-loaded", check);
+    for (const delay of [150, 400, 700]) {
+      timers.push(setTimeout(check, Math.min(delay, maxWaitMs)));
+    }
+    timers.push(setTimeout(() => finish(readFbpFromDocumentCookie()), maxWaitMs));
+  });
+}
+
 function sendMetaFunnelEventToServer(payload: {
   eventName: "ViewContent" | "InitiateCheckout";
   eventId: string;
@@ -259,23 +297,27 @@ function sendMetaFunnelEventToServer(payload: {
         ? `${window.location.origin}${window.location.pathname}`
         : undefined;
 
-    void fetch("/api/meta/funnel-event/", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      keepalive: true,
-      credentials: "same-origin",
-      body: JSON.stringify({
-        eventName: payload.eventName,
-        eventId: payload.eventId,
-        contentId: payload.contentId,
-        contentName: payload.contentName,
-        valueDzd: Number.isFinite(payload.valueDzd) && payload.valueDzd > 0 ? payload.valueDzd : 0,
-        eventSourceUrl,
-        ...(visitorId ? { visitorId } : {}),
-        ...(queryFbclid ? { queryFbclid } : {}),
-        ...(payload.gateSignals ? { gateSignals: payload.gateSignals } : {}),
-      }),
-    }).catch(() => undefined);
+    void (async () => {
+      const fbp = await waitForBrowserFbp(900);
+      await fetch("/api/meta/funnel-event/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        keepalive: true,
+        credentials: "same-origin",
+        body: JSON.stringify({
+          eventName: payload.eventName,
+          eventId: payload.eventId,
+          contentId: payload.contentId,
+          contentName: payload.contentName,
+          valueDzd: Number.isFinite(payload.valueDzd) && payload.valueDzd > 0 ? payload.valueDzd : 0,
+          eventSourceUrl,
+          ...(visitorId ? { visitorId } : {}),
+          ...(fbp ? { fbp } : {}),
+          ...(queryFbclid ? { queryFbclid } : {}),
+          ...(payload.gateSignals ? { gateSignals: payload.gateSignals } : {}),
+        }),
+      });
+    })().catch(() => undefined);
   } catch {
     // Non-blocking analytics mirror
   }

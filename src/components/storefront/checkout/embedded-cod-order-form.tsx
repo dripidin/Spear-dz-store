@@ -60,7 +60,7 @@ async function fetchCommunesForWilaya(code: number): Promise<RawCommune[]> {
   const inflight = wilayaCommunesInflight.get(code);
   if (inflight !== undefined) return inflight;
 
-  const promise = fetch(`/api/delivery-communes?wilaya=${encodeURIComponent(String(code))}`)
+  const promise = fetch(`/api/delivery-communes/?wilaya=${encodeURIComponent(String(code))}`)
     .then((res) => (res.ok ? res.json() : null))
     .then((data: { ok?: boolean; communes?: RawCommune[] } | null) => {
       const list = data?.ok && Array.isArray(data.communes) ? data.communes : [];
@@ -87,7 +87,7 @@ async function loadCoalescedTariffs(): Promise<Record<number, { domicile: number
 
   inflightTariffsPromise = (async () => {
     try {
-      const covRes = await fetch("/api/delivery-coverage");
+      const covRes = await fetch("/api/delivery-coverage/");
       const covData = await covRes.json().catch(() => null);
       if (covRes.ok && covData?.success && Array.isArray(covData.wilayas) && covData.wilayas.length > 0) {
         const feePatch: Record<number, { domicile: number; stopdesk: number }> = {};
@@ -339,7 +339,7 @@ export function EmbeddedCodOrderForm({
     const timer = window.setTimeout(() => {
       if (orderSubmittedRef.current) return;
       const wilayaRow = ALGERIA_69_WILAYAS.find((w) => w.code === wilayaCode) ?? ALGERIA_69_WILAYAS[15];
-      void fetch("/api/abandoned-orders", {
+      void fetch("/api/abandoned-orders/", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: controller.signal,
