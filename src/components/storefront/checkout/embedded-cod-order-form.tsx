@@ -399,6 +399,12 @@ export function EmbeddedCodOrderForm({
       contentId: effectivePackId,
       contentName: effectiveProductName,
       valueDzd: effectivePrice,
+      gateSignals: {
+        honeypot: overrideHoneypot ?? honeypot,
+        keystrokeCount: snap.keystrokeCount,
+        pointerOrScrollCount: snap.pointerOrScrollCount,
+        pageDwellMs: snap.pageDwellMs,
+      },
     });
   };
 

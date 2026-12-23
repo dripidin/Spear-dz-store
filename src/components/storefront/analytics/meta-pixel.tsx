@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import Script from "next/script";
 
 import {
+  applyMetaInitialVisitorMatching,
   buildMetaPixelHeadScript,
   isMetaDemoModeActive,
   isMetaPixelAllowedForPath,
@@ -54,6 +55,8 @@ export function MetaPixel({ pixelId, enabled = true, scope = "all", pages = [], 
     if (typeof window !== "undefined") {
       window._metaPixelId = activePixelId;
     }
+
+    void applyMetaInitialVisitorMatching();
 
     if (previousPathRef.current === null) {
       previousPathRef.current = pathname;

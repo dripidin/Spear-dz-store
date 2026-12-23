@@ -62,6 +62,53 @@ export function buildMetaDeliveredEventId(orderNumber: string): string {
   return `delivered:${orderNumber.trim()}`;
 }
 
+export type MetaFunnelEventPrefix = "vc" | "ic";
+
+/** Builds a deduplication `event_id` shared between Browser Pixel and Server CAPI for `ViewContent` / `InitiateCheckout`. */
+export function buildMetaFunnelEventId(prefix: MetaFunnelEventPrefix, nonce?: string): string {
+  const cleanNonce = typeof nonce === "string" ? nonce.trim().replace(/[^A-Za-z0-9_-]/g, "") : "";
+  if (cleanNonce) {
+    return `${prefix}:${cleanNonce}`;
+  }
+  if (typeof globalThis.crypto !== "undefined" && typeof globalThis.crypto.randomUUID === "function") {
+    return `${prefix}:${globalThis.crypto.randomUUID()}`;
+  }
+  return `${prefix}:${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+}
+
+export interface MetaFunnelCustomDataInput {
+  contentId: string;
+  contentName?: string | null;
+  valueDzd?: number | null;
+  usdToDzdRate?: number | null;
+}
+
+export interface MetaFunnelCustomDataPayload {
+  currency: "USD";
+  value: number;
+  content_type: "product";
+  content_ids: string[];
+  content_name?: string;
+}
+
+/** Builds identical Meta `custom_data` for `ViewContent` and `InitiateCheckout` on both browser and server. */
+export function buildMetaFunnelCustomData(input: MetaFunnelCustomDataInput): MetaFunnelCustomDataPayload {
+  const cleanContentId = typeof input.contentId === "string" ? input.contentId.trim() : "";
+  const cleanContentName = typeof input.contentName === "string" ? input.contentName.trim() : "";
+  const rate = resolveEffectiveRate(input.usdToDzdRate);
+  const rawDzd =
+    typeof input.valueDzd === "number" && Number.isFinite(input.valueDzd) && input.valueDzd > 0 ? input.valueDzd : 0;
+  const valueUsd = rawDzd > 0 ? Number((rawDzd / rate).toFixed(2)) : 0;
+
+  return {
+    currency: META_ORDER_CURRENCY,
+    value: Number.isFinite(valueUsd) && valueUsd > 0 ? valueUsd : 0,
+    content_type: "product",
+    content_ids: cleanContentId ? [cleanContentId] : [],
+    ...(cleanContentName ? { content_name: cleanContentName } : {}),
+  };
+}
+
 type AmountFieldValidation =
   | { kind: "valid"; value: number }
   | { kind: "empty" }

@@ -18,6 +18,7 @@ import {
   Truck,
 } from "lucide-react";
 
+import { PostPurchaseEmailOptInCard } from "@/components/storefront/checkout/post-purchase-email-optin-card";
 import { PostPurchaseUpsellCard } from "@/components/storefront/checkout/post-purchase-upsell-card";
 import { applyMetaAdvancedMatching, trackMetaPurchase } from "@/lib/analytics/meta-pixel";
 import { trackTikTokCompletePayment } from "@/lib/analytics/tiktok-pixel";
@@ -100,6 +101,7 @@ function ConfirmationContent() {
   const isQuarantined = searchParams.get("q") === "1";
   const isDuplicate = searchParams.get("dup") === "1";
   const upsellToken = searchParams.get("upsell")?.trim() ?? "";
+  const receiptEmailToken = searchParams.get("et")?.trim() ?? "";
   const [upsellTotalOverride, setUpsellTotalOverride] = useState<number | null>(null);
   const displayedTotal = upsellTotalOverride ?? total;
 
@@ -290,6 +292,16 @@ function ConfirmationContent() {
           onAccepted={(newTotal) => setUpsellTotalOverride(newTotal)}
         />
       )}
+
+      {/* ── Optional Post-Purchase Email Marketing Opt-In (HMAC-Signed) ─ */}
+      {!isQuarantined &&
+        !isDuplicate &&
+        Boolean(rawOrderNumber) &&
+        rawOrderNumber.toUpperCase() !== "SPEAR-CONFIRM" &&
+        Boolean(receiptEmailToken) &&
+        !sessionSummary?.customerEmail && (
+          <PostPurchaseEmailOptInCard orderNumber={rawOrderNumber} token={receiptEmailToken} />
+        )}
 
       {/* ── Order Pack & Financial Summary ────────────────────────────── */}
       <section

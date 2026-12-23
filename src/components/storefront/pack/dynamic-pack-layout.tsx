@@ -304,6 +304,7 @@ export function DynamicPackLayout({
         codFormConfig={formCfg}
         related={related}
         catalogProducts={catalogProducts}
+        trackViewContent={false}
       />
     );
   }

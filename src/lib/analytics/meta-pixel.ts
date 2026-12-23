@@ -4,6 +4,7 @@
  * Dual client/server safe module (zero server-only imports).
  */
 
+import { getOrCreateVisitorId, isValidFbclid } from "@/lib/analytics/attribution-tracker";
 import { isDemoModeAllowed } from "@/lib/demo-environment";
 import {
   normalizeEmailForMeta,
@@ -13,6 +14,8 @@ import {
   transliterateArabicToLatin,
 } from "@/lib/integrations/meta/algeria-geo-meta";
 import {
+  buildMetaFunnelCustomData,
+  buildMetaFunnelEventId,
   buildMetaOrderCustomData,
   buildMetaPurchaseEventId,
   DEFAULT_META_USD_TO_DZD_RATE,
@@ -47,6 +50,7 @@ declare global {
     _fbq?: unknown;
     _metaPixelId?: string;
     __orvaMetaLoadedIds?: Record<string, boolean>;
+    __orvaMetaVisitorAmApplied?: Record<string, boolean>;
     __orvaMetaUsdToDzdRate?: number;
     __orvaMetaConfig?: Pick<MetaPixelConfig, "enabled" | "scope" | "pages">;
     __orvaMetaPendingQueue?: Array<() => void>;
@@ -222,21 +226,85 @@ export function trackMetaPageView(): void {
   }
 }
 
+function readValidQueryFbclidFromLocation(): string | undefined {
+  if (typeof window === "undefined" || !window.location?.search) return undefined;
+  try {
+    const raw = new URLSearchParams(window.location.search).get("fbclid");
+    if (raw && isValidFbclid(raw)) return raw.trim();
+  } catch {
+    // Ignore malformed query strings
+  }
+  return undefined;
+}
+
+function sendMetaFunnelEventToServer(payload: {
+  eventName: "ViewContent" | "InitiateCheckout";
+  eventId: string;
+  contentId: string;
+  contentName: string;
+  valueDzd: number;
+  gateSignals?: {
+    honeypot?: string;
+    keystrokeCount?: number;
+    pointerOrScrollCount?: number;
+    pageDwellMs?: number;
+  };
+}): void {
+  if (typeof window === "undefined" || typeof fetch !== "function") return;
+  try {
+    const visitorId = getOrCreateVisitorId();
+    const queryFbclid = readValidQueryFbclidFromLocation();
+    const eventSourceUrl =
+      window.location?.origin && window.location.origin !== "null"
+        ? `${window.location.origin}${window.location.pathname}`
+        : undefined;
+
+    void fetch("/api/meta/funnel-event/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      keepalive: true,
+      credentials: "same-origin",
+      body: JSON.stringify({
+        eventName: payload.eventName,
+        eventId: payload.eventId,
+        contentId: payload.contentId,
+        contentName: payload.contentName,
+        valueDzd: Number.isFinite(payload.valueDzd) && payload.valueDzd > 0 ? payload.valueDzd : 0,
+        eventSourceUrl,
+        ...(visitorId ? { visitorId } : {}),
+        ...(queryFbclid ? { queryFbclid } : {}),
+        ...(payload.gateSignals ? { gateSignals: payload.gateSignals } : {}),
+      }),
+    }).catch(() => undefined);
+  } catch {
+    // Non-blocking analytics mirror
+  }
+}
+
 export function trackMetaViewContent(params: {
   contentId: string;
   contentName: string;
   priceDzd: number;
   rate?: number;
+  eventId?: string;
 }): void {
+  const eventId = params.eventId?.trim() || buildMetaFunnelEventId("vc");
   runWhenMetaReady(() => {
     const activePixelId = resolveActiveMetaPixelId();
     if (!activePixelId) return;
-    window.fbq?.("trackSingle", activePixelId, "ViewContent", {
-      currency: "USD",
-      value: convertDzdToUsd(params.priceDzd, params.rate),
-      content_ids: [params.contentId],
-      content_name: params.contentName,
-      content_type: "product",
+    const customData = buildMetaFunnelCustomData({
+      contentId: params.contentId,
+      contentName: params.contentName,
+      valueDzd: params.priceDzd,
+      usdToDzdRate: resolveMetaUsdToDzdRate(params.rate),
+    });
+    window.fbq?.("trackSingle", activePixelId, "ViewContent", customData, { eventID: eventId });
+    sendMetaFunnelEventToServer({
+      eventName: "ViewContent",
+      eventId,
+      contentId: params.contentId,
+      contentName: params.contentName,
+      valueDzd: params.priceDzd,
     });
   });
 }
@@ -300,16 +368,32 @@ export function trackMetaInitiateCheckout(params: {
   contentName: string;
   valueDzd: number;
   rate?: number;
+  eventId?: string;
+  gateSignals?: {
+    honeypot?: string;
+    keystrokeCount?: number;
+    pointerOrScrollCount?: number;
+    pageDwellMs?: number;
+  };
 }): void {
+  const eventId = params.eventId?.trim() || buildMetaFunnelEventId("ic");
   runWhenMetaReady(() => {
     const activePixelId = resolveActiveMetaPixelId();
     if (!activePixelId) return;
-    window.fbq?.("trackSingle", activePixelId, "InitiateCheckout", {
-      currency: "USD",
-      value: convertDzdToUsd(params.valueDzd, params.rate),
-      content_ids: [params.contentId],
-      content_name: params.contentName,
-      content_type: "product",
+    const customData = buildMetaFunnelCustomData({
+      contentId: params.contentId,
+      contentName: params.contentName,
+      valueDzd: params.valueDzd,
+      usdToDzdRate: resolveMetaUsdToDzdRate(params.rate),
+    });
+    window.fbq?.("trackSingle", activePixelId, "InitiateCheckout", customData, { eventID: eventId });
+    sendMetaFunnelEventToServer({
+      eventName: "InitiateCheckout",
+      eventId,
+      contentId: params.contentId,
+      contentName: params.contentName,
+      valueDzd: params.valueDzd,
+      gateSignals: params.gateSignals,
     });
   });
 }
@@ -415,6 +499,38 @@ export async function buildBrowserAdvancedMatchingPayload(
     await setHashed("external_id", extSource);
   }
   return matched;
+}
+
+/**
+ * Applies frictionless initial visitor Advanced Matching (`external_id = sha256(_sdz_vid)`
+ * + `country = sha256("dz")`) once per pixel ID to lift ViewContent / InitiateCheckout EMQ
+ * without requesting any PII.
+ */
+export async function applyMetaInitialVisitorMatching(): Promise<void> {
+  if (!canEmitMetaPathAndSession()) return;
+  const activePixelId = resolveActiveMetaPixelId();
+  if (!activePixelId) return;
+
+  window.__orvaMetaVisitorAmApplied = window.__orvaMetaVisitorAmApplied || {};
+  if (window.__orvaMetaVisitorAmApplied[activePixelId]) return;
+
+  const visitorId = getOrCreateVisitorId();
+  const matched = await buildBrowserAdvancedMatchingPayload({
+    visitorId,
+    country: "dz",
+  }).catch(() => ({}));
+  if (Object.keys(matched).length === 0) return;
+
+  window.__orvaMetaVisitorAmApplied[activePixelId] = true;
+  runWhenMetaReady(() => {
+    const currentPixelId = resolveActiveMetaPixelId();
+    if (!currentPixelId) return;
+    try {
+      window.fbq?.("init", currentPixelId, matched);
+    } catch {
+      // Non-blocking analytics
+    }
+  });
 }
 
 /** Applies SHA-256 Advanced Matching parameters to the active Meta Pixel instance. */

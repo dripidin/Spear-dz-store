@@ -12,6 +12,8 @@ import { CustomSpecsSection } from "@/components/storefront/pack/custom-specs-se
 import type { StorefrontCatalogPreviewItem } from "@/components/storefront/pack/storefront-cms-section";
 import { VariantOfferPicker, type VariantSelectionSnapshot } from "@/components/storefront/pack/variant-offer-picker";
 import type { StorefrontPack } from "@/data/storefront-packs";
+import { trackMetaViewContent } from "@/lib/analytics/meta-pixel";
+import { trackTikTokViewContent } from "@/lib/analytics/tiktok-pixel";
 import {
   formatShippingBadgeAr,
   type ProductCustomField,
@@ -38,6 +40,7 @@ export interface SpearCupertinoProductViewProps {
   codFormConfig?: CodFormCustomizationConfig;
   related?: StorefrontPack | null;
   catalogProducts?: readonly StorefrontCatalogPreviewItem[];
+  trackViewContent?: boolean;
 }
 
 function formatDzdPrice(value: number): string {
@@ -56,7 +59,26 @@ export function SpearCupertinoProductView({
   codFormConfig,
   related = null,
   catalogProducts = [],
+  trackViewContent = true,
 }: SpearCupertinoProductViewProps) {
+  const trackedVcKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!trackViewContent) return;
+    const key = `${packId}:${pack.priceDzd}`;
+    if (trackedVcKeyRef.current === key) return;
+    trackedVcKeyRef.current = key;
+    trackTikTokViewContent({
+      contentId: packId,
+      contentName: pack.nameAr,
+      priceDzd: pack.priceDzd,
+    });
+    trackMetaViewContent({
+      contentId: packId,
+      contentName: pack.nameAr,
+      priceDzd: pack.priceDzd,
+    });
+  }, [trackViewContent, packId, pack.nameAr, pack.priceDzd]);
+
   const galleryImages = useMemo(() => {
     const seen = new Set<string>();
     const list: string[] = [];
@@ -71,6 +93,7 @@ export function SpearCupertinoProductView({
   }, [pack.heroImage, pack.galleryImages, extraImages]);
 
   const [activeImageIdx, setActiveImageIdx] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Reset active gallery image when switching product heroImage
   useEffect(() => {
     setActiveImageIdx(0);
   }, [pack.heroImage]);
@@ -134,13 +157,13 @@ export function SpearCupertinoProductView({
 
   const handleFloatingCta = () => {
     const container =
-      formAnchorRef.current ||
-      document.getElementById("order-form-container") ||
-      document.getElementById("order-form");
+      formAnchorRef.current ?? document.getElementById("order-form-container") ?? document.getElementById("order-form");
     if (!container) return;
 
     const form = container.querySelector("form");
-    const textInputs = form ? Array.from(form.querySelectorAll<HTMLInputElement>('input[type="text"], input[type="tel"]')) : [];
+    const textInputs = form
+      ? Array.from(form.querySelectorAll<HTMLInputElement>('input[type="text"], input[type="tel"]'))
+      : [];
     const firstEmpty = textInputs.find((inp) => !inp.value.trim());
 
     if (firstEmpty || !form) {
@@ -168,7 +191,10 @@ export function SpearCupertinoProductView({
     <div className="min-h-screen bg-white text-[#1a1b1f]" dir="rtl">
       <div className="mx-auto flex w-full max-w-xl flex-col pb-28">
         {/* 1. Cupertino Pure Showcase Stage (High-Res Image + 180deg White Gradient Merge) */}
-        <section aria-label={pack.nameAr} className="relative w-full select-none overflow-hidden bg-[#f4f3f8] aspect-4/5 sm:aspect-square">
+        <section
+          aria-label={pack.nameAr}
+          className="relative w-full select-none overflow-hidden bg-[#f4f3f8] aspect-4/5 sm:aspect-square"
+        >
           <Image
             src={activeImageSrc}
             alt={pack.heroImageAlt || pack.nameAr}
@@ -377,7 +403,10 @@ export function SpearCupertinoProductView({
           <section className="space-y-3 px-4 pt-8">
             <div className="flex items-center justify-between">
               <h2 className="font-bold text-[#1a1b1f] text-sm">عروض أخرى من SPEAR DZ</h2>
-              <Link href="/shop/" className="inline-flex items-center gap-1 font-semibold text-[#515f74] text-xs hover:text-black">
+              <Link
+                href="/shop/"
+                className="inline-flex items-center gap-1 font-semibold text-[#515f74] text-xs hover:text-black"
+              >
                 <span>كل المنتجات</span>
                 <ArrowLeft className="size-3.5" />
               </Link>

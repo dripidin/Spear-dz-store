@@ -2,6 +2,7 @@
 
 import { evaluateWilayaRiskForCheckout } from "@/lib/analytics/wilaya-risk-guardrails";
 import { markAbandonedConverted } from "@/lib/conversion/abandoned-orders";
+import { signReceiptEmailToken } from "@/lib/conversion/receipt-email-token";
 import { signUpsellToken } from "@/lib/conversion/upsell-engine";
 import { renderWhatsAppTemplate, sendWhatsAppCloudMessage } from "@/lib/conversion/whatsapp-suite";
 import { getDatabaseClient, isDatabaseConfigured } from "@/lib/db";
@@ -130,7 +131,12 @@ async function triggerTelegramAlert(params: {
     if (!enabled || !token || !chatId) {
       console.warn(
         "[Telegram Alert Skipped]",
-        JSON.stringify({ orderNumber: params.orderNumber, enabled, hasToken: Boolean(token), hasChatId: Boolean(chatId) }),
+        JSON.stringify({
+          orderNumber: params.orderNumber,
+          enabled,
+          hasToken: Boolean(token),
+          hasChatId: Boolean(chatId),
+        }),
       );
       return;
     }
@@ -402,6 +408,7 @@ function buildConfirmationRedirectUrl(params: {
   quarantined?: boolean;
   duplicate?: boolean;
   upsellToken?: string;
+  receiptEmailToken?: string;
 }): string {
   const searchParams = new URLSearchParams({
     orderNumber: params.orderNumber,
@@ -419,6 +426,9 @@ function buildConfirmationRedirectUrl(params: {
   }
   if (params.upsellToken) {
     searchParams.set("upsell", params.upsellToken);
+  }
+  if (params.receiptEmailToken) {
+    searchParams.set("et", params.receiptEmailToken);
   }
   return `/checkout/confirmation?${searchParams.toString()}`;
 }
@@ -768,9 +778,7 @@ async function executeCodOrderSubmission(
 
           if (
             recentErr &&
-            (recentErr.code === "PGRST204" ||
-              recentErr.code === "42703" ||
-              recentErr.message?.includes("column"))
+            (recentErr.code === "PGRST204" || recentErr.code === "42703" || recentErr.message?.includes("column"))
           ) {
             const fallbackRecent = await supabase
               .from("orders")
@@ -1193,7 +1201,10 @@ async function executeCodOrderSubmission(
                 pack_id: validPack,
                 product_name: validated.productName,
                 product_name_snapshot: validated.productName,
-                variant_label_snapshot: verifiedPricing.resolvedVariantLabel || validated.packId,
+                variant_label_snapshot:
+                  verifiedPricing.resolvedVariantLabel && verifiedPricing.resolvedVariantLabel.length > 0
+                    ? verifiedPricing.resolvedVariantLabel
+                    : validated.packId,
                 unit_price: unitSnapshot,
                 quantity: orderQuantity,
                 line_total: validated.productPrice,
@@ -1259,11 +1270,7 @@ async function executeCodOrderSubmission(
               .single();
 
             if (isMissingColumnMatching(legacyErr, /\bmetadata\b/i)) {
-              const strippedLegacy = await supabase
-                .from("orders")
-                .insert(legacyCore)
-                .select("id, order_id")
-                .single();
+              const strippedLegacy = await supabase.from("orders").insert(legacyCore).select("id, order_id").single();
               legacyData = strippedLegacy.data;
               legacyErr = strippedLegacy.error;
             }
@@ -1286,7 +1293,10 @@ async function executeCodOrderSubmission(
                     pack_id: validPack,
                     product_name: validated.productName,
                     product_name_snapshot: validated.productName,
-                    variant_label_snapshot: verifiedPricing.resolvedVariantLabel || validated.packId,
+                    variant_label_snapshot:
+                      verifiedPricing.resolvedVariantLabel && verifiedPricing.resolvedVariantLabel.length > 0
+                        ? verifiedPricing.resolvedVariantLabel
+                        : validated.packId,
                     unit_price: unitSnapshot,
                     quantity: orderQuantity,
                     line_total: validated.productPrice,
@@ -1682,7 +1692,13 @@ async function executeCodOrderSubmission(
     }).catch(() => undefined);
 
     let upsellToken: string | undefined;
+    let receiptEmailToken: string | undefined;
     if (!riskAssessment.isSpam) {
+      try {
+        receiptEmailToken = signReceiptEmailToken(finalOrderNumber, 30);
+      } catch {
+        receiptEmailToken = undefined;
+      }
       const liveSettings = await getAdminSettingsInternal().catch(() => null);
       if (liveSettings?.upsell?.enabled) {
         try {
@@ -1787,6 +1803,7 @@ async function executeCodOrderSubmission(
         deliveryType: validated.deliveryType,
         quarantined: riskAssessment.isSpam,
         upsellToken,
+        receiptEmailToken,
       }),
     };
   } catch (err: any) {

@@ -29,11 +29,18 @@ export interface ResolveServerMetaParamsInput {
   clientIp?: string | null;
 }
 
+export interface MetaCookieToSet {
+  name: "_fbc" | "_fbp";
+  value: string;
+  maxAge: number;
+}
+
 export interface ResolvedServerMetaParams {
   fbc?: string;
   fbp?: string;
   fbclid?: string;
   source: "param_builder" | "cookie_fallback" | "none";
+  cookiesToSet?: MetaCookieToSet[];
 }
 
 function sanitizeRefererForParamBuilder(rawReferer?: string | null): string | null {
@@ -98,6 +105,28 @@ export function resolveServerMetaParams(input: ResolveServerMetaParamsInput): Re
     const fbp = validCookieFbp ?? builderFbp;
     const fbclid = validQueryFbclid ?? cookieFbclid ?? (fbc ? extractFbclidFromMetaFbc(fbc) : undefined);
 
+    const rawCookiesToSet = typeof builder.getCookiesToSet === "function" ? builder.getCookiesToSet() : [];
+    const safeCookiesToSet: MetaCookieToSet[] = [];
+    for (const c of rawCookiesToSet) {
+      if (!c || typeof c.name !== "string" || typeof c.value !== "string") continue;
+      const maxAge =
+        typeof c.maxAge === "number" && Number.isFinite(c.maxAge) && c.maxAge > 0
+          ? Math.floor(c.maxAge)
+          : 90 * 24 * 60 * 60;
+      const trimmedVal = c.value.trim();
+      if (c.name === "_fbc" && !validCookieFbc) {
+        const check = validateMetaFbcPayload(trimmedVal);
+        if (check.ok) {
+          const clickPart = extractFbclidFromMetaFbc(check.value);
+          if (!validQueryFbclid || (clickPart && isMatchingMetaFbcClick(clickPart, validQueryFbclid))) {
+            safeCookiesToSet.push({ name: "_fbc", value: check.value, maxAge });
+          }
+        }
+      } else if (c.name === "_fbp" && !validCookieFbp && isValidMetaFbp(trimmedVal)) {
+        safeCookiesToSet.push({ name: "_fbp", value: trimmedVal, maxAge });
+      }
+    }
+
     // Align fbclid & fbc strictly: allow Meta ParamBuilder's `.AQ...` appendix, reject real mismatches.
     if (fbc && validQueryFbclid) {
       const fbcClick = extractFbclidFromMetaFbc(fbc);
@@ -107,6 +136,7 @@ export function resolveServerMetaParams(input: ResolveServerMetaParamsInput): Re
           fbp,
           fbclid: validQueryFbclid,
           source: "param_builder",
+          cookiesToSet: safeCookiesToSet.filter((c) => c.name === "_fbp"),
         };
       }
     }
@@ -116,6 +146,7 @@ export function resolveServerMetaParams(input: ResolveServerMetaParamsInput): Re
       fbp,
       fbclid,
       source: fbc || fbp ? "param_builder" : "none",
+      cookiesToSet: safeCookiesToSet,
     };
   } catch {
     const fallbackFbclid = cookieFbclid ?? validQueryFbclid;
