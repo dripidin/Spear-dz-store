@@ -73,7 +73,7 @@ export default function ContactPage() {
           </div>
           <div className="font-bold text-slate-900 text-sm">واتساب خدمة الزبائن</div>
           <div className="font-mono font-bold text-emerald-700 text-xs" dir="ltr">
-            wa.me/213555000000
+            {SPEAR_WHATSAPP_URL.replace(/^https?:\/\//, "")}
           </div>
         </a>
 

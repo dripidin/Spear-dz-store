@@ -23,19 +23,19 @@ export interface WhatsAppSettingsConfig {
 
 export const DEFAULT_WHATSAPP_TEMPLATES: Record<WhatsAppTemplateKey, string> = {
   confirm:
-    "السلام عليكم {customerName}، شكراً لطلبك من متجر ORVA!\nرقم الطلبية: {orderId}\nالمنتج: {productName}\nالمبلغ عند الاستلام: {totalDzd} د.ج ({wilayaName}).\nيرجى تأكيد أن المعلومات صحيحة لنشحن طردك اليوم.",
+    "السلام عليكم {customerName}، شكراً لطلبك من متجر SPEAR DZ!\nرقم الطلبية: {orderId}\nالمنتج: {productName}\nالمبلغ عند الاستلام: {totalDzd} د.ج ({wilayaName}).\nيرجى تأكيد أن المعلومات صحيحة لنشحن طردك اليوم.",
   followup:
     "مرحباً {customerName}، حاولنا الاتصال بك بخصوص طلبيتك رقم {orderId} ({productName}). متى يناسبك استلام المكالمة أو التوصيل لولاية {wilayaName}؟",
   tracking:
     "مرحباً {customerName}، تم إرسال طردك رقم {orderId} نحو {wilayaName}!\nرمز التتبع: {trackingCode}\nالمبلغ عند الاستلام: {totalDzd} د.ج.",
   abandoned:
-    "السلام عليكم {customerName}، لاحظنا أنك لم تكمل طلب {productName} في متجر ORVA. هل تحتاج مساعدة أو ترغب في تأكيد الطلب الآن مع الدفع عند الاستلام؟",
+    "السلام عليكم {customerName}، لاحظنا أنك لم تكمل طلب {productName} في متجر SPEAR DZ. هل تحتاج مساعدة أو ترغب في تأكيد الطلب الآن مع الدفع عند الاستلام؟",
 };
 
 export const DEFAULT_WHATSAPP_SETTINGS: WhatsAppSettingsConfig = {
   enabled: true,
   mode: "hybrid",
-  businessPhoneNumber: "213798282495",
+  businessPhoneNumber: "213784443486",
   cloudApiEnabled: false,
   cloudPhoneNumberId: "",
   cloudAccessToken: "",

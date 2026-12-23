@@ -1,5 +1,6 @@
 import { PhoneCall } from "lucide-react";
 
+import { formatSupportTelTarget, SPEAR_CONTACT_PHONE_DISPLAY } from "@/lib/seo/storefront-schema";
 import { cn } from "@/lib/utils";
 
 interface PhoneBadgeProps {
@@ -8,11 +9,16 @@ interface PhoneBadgeProps {
   compactOnMobile?: boolean;
 }
 
-export function PhoneBadge({ phone = "0798282495", className = "", compactOnMobile = false }: PhoneBadgeProps) {
+export function PhoneBadge({
+  phone = SPEAR_CONTACT_PHONE_DISPLAY,
+  className = "",
+  compactOnMobile = false,
+}: PhoneBadgeProps) {
+  const telTarget = formatSupportTelTarget(phone);
   // Uses explicit LTR isolation (\u202A ... \u202C) to ensure correct RTL rendering without overflow on small screens
   return (
     <a
-      href={`tel:${phone}`}
+      href={`tel:${telTarget}`}
       aria-label={`اتصل بخدمة الزبائن على الرقم ${phone}`}
       className={cn(
         "group inline-flex max-w-full shrink-0 items-center gap-1.5 sm:gap-2 rounded-full bg-amber-500/10 hover:bg-amber-500/20 border border-amber-300/60",

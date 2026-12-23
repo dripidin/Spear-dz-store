@@ -11,9 +11,16 @@ import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  buildMetaOutboxLogBuckets,
+  DEFAULT_META_OUTBOX_ROWS_PER_TABLE,
+  type MetaOutboxEventFilter,
+} from "@/lib/integrations/meta/outbox-log-view";
 import { orvaFetch } from "@/lib/orva-api";
 
 export interface MetaPageOption {
@@ -153,13 +160,29 @@ function SettingsGroup({
   id,
   title,
   description,
+  fullWidth = false,
   children,
 }: {
   id: string;
   title: string;
   description?: string;
+  fullWidth?: boolean;
   children: React.ReactNode;
 }) {
+  if (fullWidth) {
+    return (
+      <section aria-labelledby={id} className="space-y-4">
+        <div className="space-y-1">
+          <h2 id={id} className="font-semibold text-foreground text-sm">
+            {title}
+          </h2>
+          {description ? <p className="text-muted-foreground text-xs leading-relaxed">{description}</p> : null}
+        </div>
+        <div className="rounded-lg bg-muted/40 p-6">{children}</div>
+      </section>
+    );
+  }
+
   return (
     <section aria-labelledby={id} className="grid grid-cols-1 gap-6 md:grid-cols-4 md:gap-8">
       <div className="space-y-1 md:col-span-1">
@@ -197,6 +220,14 @@ function formatIsoShortLtr(iso: string): string {
   const d = new Date(ts);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+}
+
+function formatIsoCompactLtr(iso: string): string {
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return "—";
+  const d = new Date(ts);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
 }
 
 export function MetaSettingsSection({
@@ -245,6 +276,8 @@ export function MetaSettingsSection({
   const [adsConnected, setAdsConnected] = React.useState<boolean>(false);
   const [adsCampaigns, setAdsCampaigns] = React.useState<MetaAdsCampaignRow[]>([]);
   const [adsLastSync, setAdsLastSync] = React.useState<string | null>(null);
+  const [eventFilter, setEventFilter] = React.useState<MetaOutboxEventFilter>("all");
+  const [rowsPerTable, setRowsPerTable] = React.useState<number>(DEFAULT_META_OUTBOX_ROWS_PER_TABLE);
   const tokenInputRef = React.useRef<HTMLInputElement | null>(null);
 
   const loadAdsData = React.useCallback(async () => {
@@ -289,7 +322,10 @@ export function MetaSettingsSection({
   const sentCount = Number(byStatus?.SENT ?? 0);
   const pendingCount = Number(byStatus?.PENDING ?? 0) + Number(byStatus?.RETRY_SCHEDULED ?? 0);
   const failedCount = Number(byStatus?.PERMANENT_FAILED ?? 0);
-  const recentEvents = outboxEvents.slice(0, 10);
+  const logBuckets = React.useMemo(
+    () => buildMetaOutboxLogBuckets(outboxEvents, { filter: eventFilter, limitPerColumn: rowsPerTable }),
+    [outboxEvents, eventFilter, rowsPerTable],
+  );
 
   const connectionStatus = (() => {
     if (isPixelConfigured && hasSavedToken) return { tone: "success" as const, label: "مضبوط" };
@@ -671,11 +707,16 @@ export function MetaSettingsSection({
       </SettingsGroup>
 
       {/* 4) Delivery log */}
-      <SettingsGroup id="meta-log-heading" title="سجل الإرسال" description="آخر 10 أحداث مرسلة من الخادم.">
+      <SettingsGroup
+        id="meta-log-heading"
+        title="سجل الإرسال"
+        description="أحدث الأحداث المرسلة من الخادم (أكثر من 10 أحداث)، مفلترة ومرتبة في 3 أعمدة حسب الحدث."
+        fullWidth
+      >
         <div className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-muted-foreground text-xs tabular-nums">
-              مرسل: {sentCount} · معلّق: {pendingCount} · فاشل: {failedCount}
+              مرسل: {sentCount} · معلّق: {pendingCount} · فاشل: {failedCount} · المعروض الآن: {outboxEvents.length}
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <Button type="button" variant="outline" size="sm" onClick={onRefreshOutbox} disabled={outboxLoading}>
@@ -699,6 +740,64 @@ export function MetaSettingsSection({
             </div>
           </div>
 
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Tabs
+              value={eventFilter}
+              onValueChange={(value) => {
+                if (value === "all" || value === "Purchase" || value === "OrderDelivered" || value === "other") {
+                  setEventFilter(value);
+                }
+              }}
+            >
+              <TabsList variant="line" aria-label="تصفية سجل الإرسال حسب الحدث">
+                <TabsTrigger value="all" className="px-2.5 text-xs">
+                  الكل (3 جداول)
+                </TabsTrigger>
+                <TabsTrigger value="Purchase" className="px-2.5 font-mono text-xs">
+                  Purchase
+                </TabsTrigger>
+                <TabsTrigger value="OrderDelivered" className="px-2.5 font-mono text-xs">
+                  OrderDelivered
+                </TabsTrigger>
+                <TabsTrigger value="other" className="px-2.5 text-xs">
+                  أحداث أخرى
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+
+            <div className="flex items-center gap-2">
+              <Label htmlFor="meta-log-rows-limit" className="font-normal text-muted-foreground text-xs">
+                صفوف كل جدول
+              </Label>
+              <Select
+                value={String(rowsPerTable)}
+                onValueChange={(value) => {
+                  const n = Number(value);
+                  if (Number.isFinite(n) && n > 10) {
+                    setRowsPerTable(n);
+                  }
+                }}
+              >
+                <SelectTrigger id="meta-log-rows-limit" size="sm" className="w-20 font-mono text-xs tabular-nums">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="20" className="font-mono text-xs">
+                    20
+                  </SelectItem>
+                  <SelectItem value="35" className="font-mono text-xs">
+                    35
+                  </SelectItem>
+                  <SelectItem value="50" className="font-mono text-xs">
+                    50
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <Separator />
+
           <div role="status" aria-live="polite" className="space-y-2">
             {inspectorDiag?.configSummary?.tokenDecryptionHealth &&
               inspectorDiag.configSummary.tokenDecryptionHealth !== "healthy" &&
@@ -718,63 +817,88 @@ export function MetaSettingsSection({
             )}
           </div>
 
-          <Table className="min-w-[520px] table-fixed">
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-[24%] text-start">الحدث</TableHead>
-                <TableHead className="w-[26%] text-start">الطلب</TableHead>
-                <TableHead className="w-[26%] text-start">الحالة</TableHead>
-                <TableHead className="w-[24%] text-end">الوقت</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {recentEvents.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={4} className="py-6 text-center text-muted-foreground text-xs">
-                    لا توجد أحداث مسجلة بعد.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                recentEvents.map((ev) => {
-                  const statusInfo = getOutboxStatusDisplay(ev.status);
-                  const statusLabel =
-                    ev.httpStatus !== null ? `${statusInfo.label} (${ev.httpStatus})` : statusInfo.label;
-                  return (
-                    <TableRow key={ev.id}>
-                      <TableCell className="truncate text-start font-mono text-xs" dir="ltr">
-                        {ev.eventName}
-                      </TableCell>
-                      <TableCell
-                        className="truncate text-start font-mono text-muted-foreground text-xs tabular-nums"
-                        dir="ltr"
-                      >
-                        {ev.orderId ?? "—"}
-                      </TableCell>
-                      <TableCell className="text-start">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <StatusDotText tone={statusInfo.tone} label={statusLabel} />
-                          {ev.status !== "SENT" && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="xs"
-                              disabled={outboxBusyId === ev.id}
-                              onClick={() => onRetryOutboxEvent(ev.id)}
-                            >
-                              {outboxBusyId === ev.id ? <Loader2 className="size-3 animate-spin" /> : "إعادة"}
-                            </Button>
-                          )}
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-end font-mono text-muted-foreground text-xs tabular-nums" dir="ltr">
-                        {formatIsoShortLtr(ev.createdAt)}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })
-              )}
-            </TableBody>
-          </Table>
+          <div className={eventFilter === "all" ? "grid grid-cols-1 gap-6 lg:grid-cols-3" : "grid grid-cols-1 gap-6"}>
+            {logBuckets.map((bucket) => {
+              const isThreeCol = eventFilter === "all";
+              return (
+                <div key={bucket.key} className="min-w-0 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-semibold font-mono text-foreground text-xs" dir="ltr">
+                      {bucket.title}
+                    </h3>
+                    <span className="text-muted-foreground text-xs tabular-nums">
+                      {bucket.events.length} / {bucket.totalCount}
+                    </span>
+                  </div>
+
+                  <Separator />
+
+                  <Table className="table-fixed">
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="w-[38%] text-start">الطلب</TableHead>
+                        <TableHead className="w-[34%] text-start">الحالة</TableHead>
+                        <TableHead className="w-[28%] text-end">الوقت</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {bucket.events.length === 0 ? (
+                        <TableRow>
+                          <TableCell colSpan={3} className="py-6 text-center text-muted-foreground text-xs">
+                            لا توجد أحداث في هذا التصنيف.
+                          </TableCell>
+                        </TableRow>
+                      ) : (
+                        bucket.events.map((ev) => {
+                          const statusInfo = getOutboxStatusDisplay(ev.status);
+                          const statusLabel =
+                            ev.httpStatus !== null ? `${statusInfo.label} (${ev.httpStatus})` : statusInfo.label;
+                          return (
+                            <TableRow key={ev.id}>
+                              <TableCell
+                                className="truncate text-start font-mono text-muted-foreground text-xs tabular-nums"
+                                dir="ltr"
+                                title={ev.orderId ?? ev.eventId}
+                              >
+                                <span className="block truncate text-foreground">{ev.orderId ?? "—"}</span>
+                                {bucket.key === "other" ? (
+                                  <span className="block truncate text-[11px] text-muted-foreground">
+                                    {ev.eventName}
+                                  </span>
+                                ) : null}
+                              </TableCell>
+                              <TableCell className="text-start">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <StatusDotText tone={statusInfo.tone} label={statusLabel} />
+                                  {ev.status !== "SENT" && (
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="xs"
+                                      disabled={outboxBusyId === ev.id}
+                                      onClick={() => onRetryOutboxEvent(ev.id)}
+                                    >
+                                      {outboxBusyId === ev.id ? <Loader2 className="size-3 animate-spin" /> : "إعادة"}
+                                    </Button>
+                                  )}
+                                </div>
+                              </TableCell>
+                              <TableCell
+                                className="text-end font-mono text-muted-foreground text-xs tabular-nums"
+                                dir="ltr"
+                              >
+                                {isThreeCol ? formatIsoCompactLtr(ev.createdAt) : formatIsoShortLtr(ev.createdAt)}
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })
+                      )}
+                    </TableBody>
+                  </Table>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </SettingsGroup>
 

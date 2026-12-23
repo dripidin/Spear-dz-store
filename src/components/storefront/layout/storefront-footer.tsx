@@ -103,7 +103,7 @@ export function StorefrontFooter({
 
             <div className="space-y-2 pt-1 text-xs max-w-full">
               <PhoneBadge
-                phone="0555000000"
+                phone={ORVA_CONTACT_PHONE_DISPLAY}
                 className="bg-amber-400/15 text-amber-100 border-amber-300/50 hover:bg-amber-400/25"
               />
               <div className="flex flex-col items-start gap-1.5 pt-1 text-slate-300">

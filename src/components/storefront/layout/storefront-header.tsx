@@ -15,6 +15,7 @@ import {
   type StorefrontLocale,
 } from "@/lib/i18n/storefront-dictionary";
 import { shouldUseUnoptimizedImage } from "@/lib/media/image-utils";
+import { SPEAR_CONTACT_PHONE_DISPLAY } from "@/lib/seo/storefront-schema";
 import { normalizeStoreLogoUrl, OFFICIAL_STORE_LOGO_URL } from "@/lib/settings/settings-store";
 import type { StorefrontSpreeThemeConfig, StoreThemeTemplateId } from "@/lib/settings/storefront-theme";
 
@@ -235,7 +236,7 @@ export function StorefrontHeader({
             <LayoutGrid className="size-3 sm:size-3.5 shrink-0" />
             <span>{t.headerMobileProducts}</span>
           </Link>
-          <PhoneBadge phone="0798282495" compactOnMobile />
+          <PhoneBadge phone={SPEAR_CONTACT_PHONE_DISPLAY} compactOnMobile />
         </div>
       </div>
     </header>

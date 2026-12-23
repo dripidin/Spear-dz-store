@@ -104,7 +104,7 @@ export function WhatsAppUpsellSettingsCard({
                 dir="ltr"
                 value={wa.businessPhoneNumber}
                 onChange={(e) => setWa((p) => ({ ...p, businessPhoneNumber: e.target.value }))}
-                placeholder="213798282495"
+                placeholder="213784443486"
                 className="h-8 font-mono text-xs"
               />
             </div>

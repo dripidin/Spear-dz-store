@@ -387,7 +387,7 @@ export function generateProductPageHtml(options: GeneratorOptions): string {
                 ? `
             <div class="header-phone-badge" style="font-size:12px; color:#d4a373; display:flex; align-items:center; gap:6px;">
                 <i class="fa-solid fa-phone"></i>
-                <span style="color:#eae6e1;">خدمة الزبائن: 0798282495</span>
+                <span style="color:#eae6e1;">خدمة الزبائن: <span dir="ltr">0784 44 34 86</span></span>
             </div>`
                 : `
             <span style="font-size:11px; padding:3px 8px; border-radius:4px; background:#292522; color:#b8b0a8;">

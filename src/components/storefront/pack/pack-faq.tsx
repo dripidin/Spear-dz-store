@@ -3,6 +3,7 @@
 import { ChevronDown, HelpCircle } from "lucide-react";
 
 import { useOrderFormStyle } from "@/components/storefront/checkout/order-form-style";
+import { SPEAR_CONTACT_PHONE_DISPLAY } from "@/lib/seo/storefront-schema";
 
 export function PackFaq({
   className = "",
@@ -33,7 +34,7 @@ export function PackFaq({
     },
     {
       q: "ماذا أفعل في حالة وجود أي عيب مصنعي أو استفسار بعد الاستلام؟",
-      a: "خدمة الزبائن في خدمتكم دائماً. يمكنك الاتصال بنا مباشرة على الرقم 0555000000، وسيقوم فريقنا بمتابعة استفسارك أو استبدال أي قطعة متضررة مجاناً وفوراً.",
+      a: `خدمة الزبائن في خدمتكم دائماً. يمكنك الاتصال بنا مباشرة على الرقم ${SPEAR_CONTACT_PHONE_DISPLAY} (هاتف أو واتساب)، وسيقوم فريقنا بمتابعة استفسارك أو استبدال أي قطعة متضررة مجاناً وفوراً.`,
     },
     {
       q: "هل الاستلام من مكتب التوصيل (Stop-Desk) متوفر في ولايتي؟",
@@ -54,7 +55,9 @@ export function PackFaq({
             <h2 id="pack-faq-heading" className="text-2xl sm:text-3xl font-black text-slate-900">
               {headingAr?.trim() || "الأسئلة الشائعة حول الطلب، المعاينة والتوصيل"}
             </h2>
-            <p className="text-xs sm:text-sm text-slate-600">كل ما تحتاج معرفته قبل تأكيد طلب باقتك من متجر سبير ديزاد SPEAR DZ</p>
+            <p className="text-xs sm:text-sm text-slate-600">
+              كل ما تحتاج معرفته قبل تأكيد طلب باقتك من متجر سبير ديزاد SPEAR DZ
+            </p>
           </div>
 
           <div

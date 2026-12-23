@@ -554,7 +554,9 @@ const MemoSectionView = React.memo(function SectionView({
                 onCommit={onInlineEdit}
               />
             </span>
-            <span className="text-xs opacity-75">{String(effective.supportPhone ?? "0798282495")}</span>
+            <span className="text-xs opacity-75" dir="ltr">
+              {String(effective.supportPhone ?? "0784 44 34 86")}
+            </span>
           </div>
         );
 
@@ -618,28 +620,29 @@ const MemoSectionView = React.memo(function SectionView({
               className="grid gap-3"
               style={{ gridTemplateColumns: `repeat(${viewport === "mobile" ? 1 : cols}, minmax(0, 1fr))` }}
             >
-              {(items.length > 0 ? items : [{ id: "mock_1", title: "باقة سبير ديزاد النموذجية", sellingPrice: 3900 }]).map(
-                (item) => (
-                  <div
-                    key={item.id}
-                    className="space-y-1 border p-2.5 text-xs"
-                    style={{
-                      borderRadius: "var(--theme-radius-md, 12px)",
-                      backgroundColor: "var(--theme-color-surface, #f8fafc)",
-                    }}
-                  >
-                    <div className="flex items-center gap-1.5 font-bold">
-                      <ShoppingBag className="size-3.5 opacity-60" />
-                      <span className="truncate">{item.title}</span>
-                    </div>
-                    {effective.showPrice !== false && (
-                      <div className="font-bold" style={{ color: "var(--theme-color-primary)" }}>
-                        {item.sellingPrice} د.ج
-                      </div>
-                    )}
+              {(items.length > 0
+                ? items
+                : [{ id: "mock_1", title: "باقة سبير ديزاد النموذجية", sellingPrice: 3900 }]
+              ).map((item) => (
+                <div
+                  key={item.id}
+                  className="space-y-1 border p-2.5 text-xs"
+                  style={{
+                    borderRadius: "var(--theme-radius-md, 12px)",
+                    backgroundColor: "var(--theme-color-surface, #f8fafc)",
+                  }}
+                >
+                  <div className="flex items-center gap-1.5 font-bold">
+                    <ShoppingBag className="size-3.5 opacity-60" />
+                    <span className="truncate">{item.title}</span>
                   </div>
-                ),
-              )}
+                  {effective.showPrice !== false && (
+                    <div className="font-bold" style={{ color: "var(--theme-color-primary)" }}>
+                      {item.sellingPrice} د.ج
+                    </div>
+                  )}
+                </div>
+              ))}
             </div>
           </div>
         );
@@ -1829,12 +1832,12 @@ export function CanvasV2({
             </div>
             <div className="flex items-center justify-between border-b pb-2">
               <div className="flex items-center gap-1 font-extrabold text-sm">
-                <span style={{ color: "var(--theme-color-primary)" }}>ORVA</span>
-                <span>STORE</span>
+                <span style={{ color: "var(--theme-color-primary)" }}>SPEAR</span>
+                <span>DZ</span>
               </div>
               <div className="flex items-center gap-1 text-[10px] opacity-75">
                 <Phone className="size-3" style={{ color: "var(--theme-color-primary)" }} />
-                <span>خدمة الزبائن: 0798282495</span>
+                <span dir="ltr">خدمة الزبائن: 0784 44 34 86</span>
               </div>
             </div>
             {countdownText && (

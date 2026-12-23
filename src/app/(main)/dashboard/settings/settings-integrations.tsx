@@ -904,7 +904,7 @@ export function SettingsIntegrations() {
         "Content-Type": "application/json",
         "X-Requested-With": "XMLHttpRequest",
       };
-      const res = await orvaFetch("/api/integrations/meta-capi?limit=20", {
+      const res = await orvaFetch("/api/integrations/meta-capi?limit=100&balanced=1&perEventLimit=35", {
         method: "GET",
         headers,
       });

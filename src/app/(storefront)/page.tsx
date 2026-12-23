@@ -12,7 +12,13 @@ import { SpearCupertinoProductView } from "@/components/storefront/pack/spear-cu
 import type { StorefrontCatalogPreviewItem } from "@/components/storefront/pack/storefront-cms-section";
 import { listPublishedProducts } from "@/lib/catalog/server";
 import { safeJsonForScript } from "@/lib/security/html-csv-sanitize";
-import { buildStorefrontHomeJsonLd, SPEAR_CANONICAL_ORIGIN } from "@/lib/seo/storefront-schema";
+import {
+  buildStorefrontHomeJsonLd,
+  SPEAR_CANONICAL_ORIGIN,
+  SPEAR_CONTACT_PHONE,
+  SPEAR_CONTACT_PHONE_DISPLAY,
+  SPEAR_WHATSAPP_URL,
+} from "@/lib/seo/storefront-schema";
 import { getCachedPublicSettingsSnapshot } from "@/lib/settings/server";
 
 const WaveMesh = dynamicImport(() => import("@/components/ui/wave-mesh"), {
@@ -349,10 +355,18 @@ export default async function StorefrontHomePage() {
                 اكتشف الباقات <ArrowLeft className="size-4" />
               </Link>
               <a
-                href="tel:0555000000"
+                href={`tel:${SPEAR_CONTACT_PHONE}`}
                 className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/20 px-4 py-3 font-bold text-sm text-white transition hover:bg-white/10"
               >
-                اتصل بنا <PhoneCall className="size-4" />
+                اتصل بنا (<span dir="ltr">{SPEAR_CONTACT_PHONE_DISPLAY}</span>) <PhoneCall className="size-4" />
+              </a>
+              <a
+                href={SPEAR_WHATSAPP_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-3 font-bold text-sm text-emerald-300 transition hover:bg-emerald-500/20"
+              >
+                واتساب فريق الدعم
               </a>
             </div>
           </aside>
@@ -383,10 +397,18 @@ export default async function StorefrontHomePage() {
               شوف الباقات <ArrowLeft className="size-4" />
             </Link>
             <a
-              href="tel:0555000000"
+              href={`tel:${SPEAR_CONTACT_PHONE}`}
               className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 px-6 py-3.5 font-bold text-slate-800 transition hover:bg-slate-50"
             >
               كلمنا الآن <PhoneCall className="size-4" />
+            </a>
+            <a
+              href={SPEAR_WHATSAPP_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-6 py-3.5 font-bold text-emerald-900 transition hover:bg-emerald-100"
+            >
+              واتساب الدعم
             </a>
           </div>
         </div>

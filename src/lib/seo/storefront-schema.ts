@@ -5,10 +5,21 @@ export const SPEAR_CANONICAL_ORIGIN = (
   process.env.APP_URL ||
   "https://speardz.vercel.app"
 ).replace(/\/+$/, "");
-export const SPEAR_CONTACT_PHONE = "+213555000000";
-export const SPEAR_CONTACT_PHONE_DISPLAY = "0555 00 00 00";
+export const SPEAR_CONTACT_PHONE = "+213784443486";
+export const SPEAR_CONTACT_PHONE_DISPLAY = "0784 44 34 86";
 export const SPEAR_CONTACT_EMAIL = "contact@spear-dz.com";
-export const SPEAR_WHATSAPP_URL = "https://wa.me/213555000000";
+export const SPEAR_WHATSAPP_URL = "https://wa.me/213784443486";
+
+/** Converts an Algerian display/local support number to an E.164 `tel:` target. */
+export function formatSupportTelTarget(rawPhone?: string | null): string {
+  const digits = String(rawPhone ?? "").replace(/[^\d+]/g, "");
+  if (!digits) return SPEAR_CONTACT_PHONE;
+  if (digits.startsWith("+213")) return digits;
+  if (digits.startsWith("00213")) return `+${digits.slice(2)}`;
+  if (/^0[567]\d{8}$/.test(digits)) return `+213${digits.slice(1)}`;
+  if (/^213[567]\d{8}$/.test(digits)) return `+${digits}`;
+  return digits;
+}
 
 export const ORVA_CANONICAL_ORIGIN = SPEAR_CANONICAL_ORIGIN;
 export const ORVA_CONTACT_PHONE = SPEAR_CONTACT_PHONE;
@@ -34,7 +45,8 @@ const HOMEPAGE_FAQS = [
   },
   {
     question: "هل المنتجات أصلية ومضمونة؟",
-    answer: "نعم، جميع المنتجات والباقات المعروضة في متجر سبير ديزاد (SPEAR DZ) أصلية ومطابقة للمواصفات الفنية المذكورة.",
+    answer:
+      "نعم، جميع المنتجات والباقات المعروضة في متجر سبير ديزاد (SPEAR DZ) أصلية ومطابقة للمواصفات الفنية المذكورة.",
   },
 ] as const;
 

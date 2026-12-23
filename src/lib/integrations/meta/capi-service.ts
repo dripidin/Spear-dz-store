@@ -496,6 +496,7 @@ interface DbQueryBuilder {
   insert: (payload: Record<string, unknown>) => DbQueryBuilder;
   update: (patch: Record<string, unknown>) => DbQueryBuilder;
   eq: (col: string, val: unknown) => DbQueryBuilder;
+  not: (col: string, op: string, val: unknown) => DbQueryBuilder;
   in: (col: string, vals: unknown[]) => DbQueryBuilder;
   lt: (col: string, val: unknown) => DbQueryBuilder;
   lte: (col: string, val: unknown) => DbQueryBuilder;
@@ -2003,19 +2004,46 @@ function toMetaOutboxEventDto(row: MetaConversionEvent): MetaOutboxEventDto {
 }
 
 /** Lists recent Meta CAPI outbox events for the Admin Inspector without exposing PII or tokens. */
-export async function listMetaOutboxEvents(limit = 20): Promise<MetaOutboxEventDto[]> {
+export async function listMetaOutboxEvents(limit = 20, eventName?: string): Promise<MetaOutboxEventDto[]> {
   const supabase = getSafeSupabaseClient();
   if (!supabase) return [];
 
   const safeLimit = Math.max(1, Math.min(100, limit));
-  const { data, error } = await supabase
-    .from("meta_conversion_events")
-    .select("*")
-    .order("created_at", { ascending: false })
-    .limit(safeLimit);
+  let query = supabase.from("meta_conversion_events").select("*");
+
+  const cleanEvent = typeof eventName === "string" ? eventName.trim() : "";
+  if (cleanEvent === "other") {
+    query = query.not("event_name", "in", '("Purchase","OrderDelivered")');
+  } else if (cleanEvent && cleanEvent !== "all") {
+    query = query.eq("event_name", cleanEvent);
+  }
+
+  const { data, error } = await query.order("created_at", { ascending: false }).limit(safeLimit);
 
   if (error || !Array.isArray(data)) return [];
   return data.map((row) => toMetaOutboxEventDto(row as unknown as MetaConversionEvent));
+}
+
+/**
+ * Fetches balanced recent slices across `Purchase`, `OrderDelivered`, and other events
+ * so busy Purchase traffic never hides recent OrderDelivered/Lead rows in the 3-column log.
+ */
+export async function listMetaOutboxEventsBalanced(perEventLimit = 35): Promise<MetaOutboxEventDto[]> {
+  const safePerEvent = Math.max(1, Math.min(50, perEventLimit));
+  const [purchases, delivered, others] = await Promise.all([
+    listMetaOutboxEvents(safePerEvent, "Purchase"),
+    listMetaOutboxEvents(safePerEvent, "OrderDelivered"),
+    listMetaOutboxEvents(safePerEvent, "other"),
+  ]);
+
+  const seen = new Set<string>();
+  const combined: MetaOutboxEventDto[] = [];
+  for (const row of [...purchases, ...delivered, ...others]) {
+    if (seen.has(row.id)) continue;
+    seen.add(row.id);
+    combined.push(row);
+  }
+  return combined.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 }
 
 /** Summarizes outbox queue & cron processing health without exposing PII or credentials. */

@@ -102,12 +102,12 @@ export function CanvasContainer({
       {/* Brand Mini Header */}
       <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-200">
         <div className="font-extrabold text-base tracking-wider flex items-center gap-1">
-          <span className="text-amber-600 font-black">ORVA</span>
-          <span className="text-slate-900">STORE</span>
+          <span className="text-amber-600 font-black">SPEAR</span>
+          <span className="text-slate-900">DZ</span>
         </div>
         <div className="text-[11px] text-slate-600 flex items-center gap-1">
           <Phone className="h-3 w-3 text-amber-600" />
-          <span>خدمة الزبائن: 0798282495</span>
+          <span dir="ltr">خدمة الزبائن: 0784 44 34 86</span>
         </div>
       </div>
 

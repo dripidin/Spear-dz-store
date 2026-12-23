@@ -7,6 +7,7 @@ import { CheckCircle2, Phone, ShieldCheck, ShoppingBag, Star, Truck } from "luci
 
 import { shouldUseUnoptimizedImage } from "@/lib/media/image-utils";
 import { resolveNodeAlignment, resolveRtlFlexJustify, type SectionNode, type Settings } from "@/lib/page-builder";
+import { formatSupportTelTarget, SPEAR_CONTACT_PHONE_DISPLAY, SPEAR_WHATSAPP_URL } from "@/lib/seo/storefront-schema";
 import { cn } from "@/lib/utils";
 
 export interface StorefrontCatalogPreviewItem {
@@ -87,7 +88,7 @@ export function StorefrontCmsSection({
   switch (section.type) {
     case "header_nav": {
       const brandName = String(effective.brandName ?? "SPEAR DZ");
-      const supportPhone = String(effective.supportPhone ?? "0555000000");
+      const supportPhone = String(effective.supportPhone ?? SPEAR_CONTACT_PHONE_DISPLAY);
       const ctaLabel = String(effective.ctaLabel ?? "تسوّق الآن");
       const ctaLink = String(effective.ctaLink ?? "/shop");
       const sticky = effective.sticky === true;
@@ -112,10 +113,13 @@ export function StorefrontCmsSection({
           </span>
           <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm">
             {supportPhone.trim() && (
-              <span className="inline-flex items-center gap-1.5 font-medium opacity-80">
+              <a
+                href={`tel:${formatSupportTelTarget(supportPhone)}`}
+                className="inline-flex items-center gap-1.5 font-medium opacity-80 hover:opacity-100 hover:underline"
+              >
                 <Phone className="size-3.5" style={{ color: "var(--theme-color-primary, #d97706)" }} />
                 <span dir="ltr">{supportPhone}</span>
-              </span>
+              </a>
             )}
             {ctaLabel.trim() &&
               renderLinkOrAnchor(
@@ -420,7 +424,7 @@ export function StorefrontCmsSection({
 
     case "footer": {
       const copyrightText = String(effective.copyrightText ?? "جميع الحقوق محفوظة © 2026 SPEAR DZ");
-      const supportPhone = String(effective.supportPhone ?? "0555000000");
+      const supportPhone = String(effective.supportPhone ?? SPEAR_CONTACT_PHONE_DISPLAY);
       const showTrustLinks = effective.showTrustLinks !== false;
 
       return (
@@ -446,8 +450,11 @@ export function StorefrontCmsSection({
                 الشروط والأحكام
               </Link>
               <Link href="/contact" className="hover:underline">
-                اتصل بنا ({supportPhone})
+                اتصل بنا (<span dir="ltr">{supportPhone}</span>)
               </Link>
+              <a href={SPEAR_WHATSAPP_URL} target="_blank" rel="noopener noreferrer" className="hover:underline">
+                واتساب الدعم
+              </a>
             </div>
           )}
           <p>{copyrightText}</p>

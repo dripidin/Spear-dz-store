@@ -123,7 +123,7 @@ export function AdminSettingsDashboard() {
   const fetchMetaOutbox = React.useCallback(async () => {
     setMetaOutboxLoading(true);
     try {
-      const res = await orvaFetch("/api/integrations/meta-capi?limit=20", {
+      const res = await orvaFetch("/api/integrations/meta-capi?limit=100&balanced=1&perEventLimit=35", {
         method: "GET",
       });
       if (!res.ok) return;

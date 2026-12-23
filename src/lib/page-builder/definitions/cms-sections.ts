@@ -83,14 +83,14 @@ const CMS_SPECS: readonly CmsSpec[] = [
     defaultSettings: {
       ...COMMON_STYLE_DEFAULTS,
       brandName: "SPEAR DZ",
-      supportPhone: "0798282495",
+      supportPhone: "0784 44 34 86",
       ctaLabel: "تسوّق الآن",
       ctaLink: "/shop",
       sticky: false,
     },
     fields: withCommonStyleAndBadges([
       { key: "brandName", label: "اسم المتجر", type: "text", default: "SPEAR DZ" },
-      { key: "supportPhone", label: "رقم خدمة الزبائن", type: "text", default: "0798282495" },
+      { key: "supportPhone", label: "رقم خدمة الزبائن", type: "text", default: "0784 44 34 86" },
       { key: "ctaLabel", label: "نص الزر", type: "text", default: "تسوّق الآن" },
       { key: "ctaLink", label: "رابط الزر", type: "link", default: "/shop" },
       { key: "sticky", label: "تثبيت الترويسة بالأعلى", type: "toggle", default: false },
@@ -260,12 +260,12 @@ const CMS_SPECS: readonly CmsSpec[] = [
     defaultSettings: {
       ...COMMON_STYLE_DEFAULTS,
       copyrightText: "جميع الحقوق محفوظة © 2026 SPEAR DZ",
-      supportPhone: "0798282495",
+      supportPhone: "0784 44 34 86",
       showTrustLinks: true,
     },
     fields: withCommonStyleAndBadges([
       { key: "copyrightText", label: "نص الحقوق", type: "text", default: "جميع الحقوق محفوظة © 2026 SPEAR DZ" },
-      { key: "supportPhone", label: "هاتف الدعم", type: "text", default: "0798282495" },
+      { key: "supportPhone", label: "هاتف الدعم", type: "text", default: "0784 44 34 86" },
       { key: "showTrustLinks", label: "إظهار روابط الثقة والخصوصية", type: "toggle", default: true },
     ]),
   },
