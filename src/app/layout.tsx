@@ -6,10 +6,12 @@ import type { Metadata } from "next";
 import { AttributionCapture } from "@/components/analytics/attribution-capture";
 import { ConfirmActionHost } from "@/components/confirm-action-host";
 import { WeakConnectionBanner } from "@/components/network/weak-connection-banner";
+import { MetaPixelHeadScript } from "@/components/storefront/analytics/meta-pixel-head-script";
 import { TikTokPixelHeadScript } from "@/components/storefront/analytics/tiktok-pixel-head-script";
 import { Toaster } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { APP_CONFIG } from "@/config/app-config";
+import { resolvePublicMetaPixelRuntimeConfig } from "@/lib/analytics/meta-pixel";
 import { fontVars } from "@/lib/fonts/registry";
 import { PREFERENCE_DEFAULTS } from "@/lib/preferences/preferences-config";
 import { getCachedPublicSettingsSnapshot } from "@/lib/settings/server";
@@ -39,13 +41,17 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
     PREFERENCE_DEFAULTS;
 
   let tiktokPixel = fallbackSettingsStore.tiktokPixel;
+  let metaPixel = resolvePublicMetaPixelRuntimeConfig(null);
   try {
     const settings = await getCachedPublicSettingsSnapshot();
     if (settings.tiktokPixel) {
       tiktokPixel = settings.tiktokPixel;
     }
+    if (settings.metaPixel) {
+      metaPixel = resolvePublicMetaPixelRuntimeConfig(settings.metaPixel);
+    }
   } catch {
-    // Graceful fallback to configured env / default DC4QJAJC77U6QF2N05JG
+    // Graceful fallback to configured env / defaults
   }
 
   return (
@@ -63,10 +69,19 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
     >
       <head>
         <link rel="preconnect" href="https://tpngekdhrgfbgtsemtzu.supabase.co" crossOrigin="anonymous" />
+        <link rel="preconnect" href="https://connect.facebook.net" crossOrigin="anonymous" />
         <link rel="dns-prefetch" href="https://connect.facebook.net" />
         <meta name="facebook-domain-verification" content="ty4xvsmlzlaqjkfj9vy9z2z32pqmun" />
         {/* Applies theme and layout preferences on load to avoid flicker and unnecessary server rerenders. */}
         <ThemeBootScript />
+        {/* Boots Meta Pixel & initial visitor matching in <head> before React hydration. */}
+        <MetaPixelHeadScript
+          pixelId={metaPixel.pixelId}
+          enabled={metaPixel.enabled}
+          scope={metaPixel.scope}
+          pages={metaPixel.pages}
+          usdToDzdRate={metaPixel.usdToDzdRate}
+        />
         {/* Injects TikTok Pixel inside <head> across storefront pages while excluding /dashboard and /auth. */}
         <TikTokPixelHeadScript
           pixelId={tiktokPixel.pixelId}

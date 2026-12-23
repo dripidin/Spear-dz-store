@@ -22,7 +22,7 @@ import {
   validateMetaFbcPayload,
 } from "@/lib/integrations/meta/hashing";
 import { type MetaCookieToSet, resolveServerMetaParams } from "@/lib/integrations/meta/param-builder";
-import { extractTrustedClientIp } from "@/lib/security/client-ip";
+import { extractTrustedClientIp, resolvePreferredPublicIp } from "@/lib/security/client-ip";
 
 const FUNNEL_RATE_WINDOW_MS = 60_000;
 const FUNNEL_RATE_MAX_REQ = 60;
@@ -116,18 +116,6 @@ function checkAndMarkDedup(eventId: string): boolean {
   }
   store.set(eventId, now);
   return false;
-}
-
-function resolvePreferredClientIp(request: NextRequest): string | undefined {
-  const candidates = [
-    request.headers.get("cf-connecting-ip"),
-    request.headers.get("x-real-ip"),
-    ...(request.headers.get("x-forwarded-for")?.split(",") ?? []),
-  ]
-    .map((v) => v?.trim() ?? "")
-    .filter((v) => v && v.toLowerCase() !== "unknown");
-  const preferred = candidates.find((ip) => ip.includes(":")) ?? candidates[0];
-  return preferred ? preferred.slice(0, 128) : undefined;
 }
 
 function attachSafeMetaCookies(response: NextResponse, cookiesToSet: MetaCookieToSet[] | undefined, isSecure: boolean) {
@@ -235,7 +223,7 @@ export async function handleMetaFunnelEventRequest(
     return match?.[1] ? decodeURIComponent(match[1].trim()) : undefined;
   };
 
-  const clientIp = resolvePreferredClientIp(nextReq);
+  const clientIp = typeof nextReq.headers?.get === "function" ? resolvePreferredPublicIp(nextReq.headers) : undefined;
   const refererUrl = request.headers.get("referer")?.trim() ?? undefined;
   const host = (request.headers.get("x-forwarded-host") || request.headers.get("host") || "").trim();
   const cookieVid = readCookie("_sdz_vid");

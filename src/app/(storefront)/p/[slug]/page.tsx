@@ -7,6 +7,21 @@ import { getPublishedProductBySlug, listPublishedProducts } from "@/lib/catalog/
 import { getCachedPublicSettingsSnapshot } from "@/lib/settings/server";
 
 export const revalidate = 60;
+export const dynamicParams = true;
+
+const FALLBACK_STATIC_SLUGS = ["pack_hightech_5in1", "pack_sound_4in1", "speaker_mic_bs232"] as const;
+
+export async function generateStaticParams(): Promise<Array<{ slug: string }>> {
+  try {
+    const products = await listPublishedProducts();
+    if (products.length > 0) {
+      return products.map((p) => ({ slug: p.slug }));
+    }
+  } catch {
+    // Fall back to canonical slugs when DB is unavailable at build time
+  }
+  return FALLBACK_STATIC_SLUGS.map((slug) => ({ slug }));
+}
 
 type Props = { params: Promise<{ slug: string }> };
 

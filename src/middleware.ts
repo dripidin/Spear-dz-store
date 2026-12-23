@@ -11,10 +11,29 @@ const TIKTOK_SIGNATURE_FILE_PATH_REGEX = /^\/(?:(?:\.well-known|terms|privacy)\/
 
 const APP_OR_API_PREFIX_REGEX = /^\/(?:api|dashboard|auth|checkout)(?:\/|$)/i;
 
+const LEGACY_PRODUCT_REDIRECTS: Record<string, string> = {
+  "/pack1": "/p/pack_hightech_5in1/",
+  "/pack2": "/p/pack_sound_4in1/",
+  "/pack3": "/p/speaker_mic_bs232/",
+  "/pack-2": "/p/pack_sound_4in1/",
+  "/pack-3": "/p/speaker_mic_bs232/",
+  "/speaker": "/p/speaker_mic_bs232/",
+};
+
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const trimmedPath = pathname === "/" ? "/" : pathname.replace(/\/+$/, "");
   const isAppOrApiPath = APP_OR_API_PREFIX_REGEX.test(trimmedPath);
+
+  if (request.method === "GET" || request.method === "HEAD") {
+    const legacyTarget = LEGACY_PRODUCT_REDIRECTS[trimmedPath];
+    if (legacyTarget) {
+      // Use standard Web URL (not NextURL.clone()) so the trailing slash is preserved and avoids a second 308 hop.
+      const destination = new URL(request.url);
+      destination.pathname = legacyTarget;
+      return applySecurityHeaders(NextResponse.redirect(destination, { status: 301 }), request);
+    }
+  }
 
   // Preserve SSE stream route without interfering with streaming headers
   if (trimmedPath === "/api/orders/stream") {

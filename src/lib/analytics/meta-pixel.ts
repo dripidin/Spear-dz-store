@@ -63,6 +63,36 @@ export function sanitizeMetaPixelId(raw?: string | null): string {
   return META_PIXEL_ID_REGEX.test(trimmed) ? trimmed : "";
 }
 
+export interface RawMetaPixelSettingsLike {
+  pixelId?: string | null;
+  enabled?: boolean | null;
+  scope?: string | null;
+  pages?: unknown;
+  usdToDzdRate?: unknown;
+}
+
+/**
+ * Normalizes public Meta Pixel settings consistently between Root `<head>` bootstrap
+ * (`src/app/layout.tsx`) and Storefront runtime tracker (`src/app/(storefront)/layout.tsx`).
+ */
+export function resolvePublicMetaPixelRuntimeConfig(metaSettings?: RawMetaPixelSettingsLike | null): MetaPixelConfig {
+  const envPixelId = sanitizeMetaPixelId(
+    typeof process !== "undefined" ? process.env?.NEXT_PUBLIC_META_PIXEL_ID || process.env?.META_PIXEL_ID : "",
+  );
+  const rawPixelId = typeof metaSettings?.pixelId === "string" ? metaSettings.pixelId.trim() : "";
+  const resolvedRate = metaSettings?.usdToDzdRate;
+  return {
+    pixelId: rawPixelId ? sanitizeMetaPixelId(rawPixelId) : envPixelId,
+    enabled: metaSettings ? metaSettings.enabled !== false : true,
+    scope: metaSettings?.scope === "selected" ? "selected" : "all",
+    pages: Array.isArray(metaSettings?.pages)
+      ? metaSettings.pages.filter((p): p is string => typeof p === "string")
+      : [],
+    usdToDzdRate:
+      typeof resolvedRate === "number" && Number.isFinite(resolvedRate) && resolvedRate > 0 ? resolvedRate : undefined,
+  };
+}
+
 /** Returns true only when an explicit Demo Mode session is active in an allowed environment. */
 export function isMetaDemoModeActive(): boolean {
   if (typeof window === "undefined") return false;
@@ -244,6 +274,66 @@ export function trackMetaPageView(): void {
     window.fbq("trackSingle", activePixelId, "PageView");
   } catch {
     // Non-blocking analytics
+  }
+}
+
+/** Client fallback loader when SPA navigation enters an allowed route after `<head>` skipped init. */
+export function ensureMetaPixelLoadedClient(config: MetaPixelConfig): boolean {
+  if (typeof window === "undefined" || typeof document === "undefined") return false;
+  const cleanId = sanitizeMetaPixelId(config.pixelId);
+  if (!config.enabled || !cleanId) return false;
+  if (!isMetaPixelAllowedForPath(window.location?.pathname, config)) return false;
+  if (isMetaDemoModeActive()) return false;
+
+  window._metaPixelId = cleanId;
+  window.__orvaMetaUsdToDzdRate = resolveMetaUsdToDzdRate(config.usdToDzdRate);
+  window.__orvaMetaLoadedIds = window.__orvaMetaLoadedIds || {};
+  if (window.__orvaMetaLoadedIds[cleanId] && typeof window.fbq === "function") {
+    return true;
+  }
+
+  try {
+    if (typeof window.fbq !== "function") {
+      const n: FbqFunction = ((...args: unknown[]) => {
+        if (n.callMethod) {
+          n.callMethod(...args);
+        } else {
+          n.queue = n.queue ?? [];
+          n.queue.push(args);
+        }
+      }) as FbqFunction;
+      if (!window._fbq) window._fbq = n;
+      n.loaded = true;
+      n.version = "2.0";
+      n.queue = [];
+      window.fbq = n;
+
+      const script = document.createElement("script");
+      script.async = true;
+      script.src = "https://connect.facebook.net/en_US/fbevents.js";
+      script.onload = () => {
+        try {
+          window.dispatchEvent(new CustomEvent("orva:meta-pixel-loaded"));
+        } catch {
+          // Ignore custom event errors
+        }
+      };
+      const firstScript = document.getElementsByTagName("script")[0];
+      firstScript?.parentNode?.insertBefore(script, firstScript);
+    }
+
+    const vid = getOrCreateVisitorId();
+    const initMatched: Record<string, string> = { country: "dz" };
+    if (vid) initMatched.external_id = vid;
+    window.__orvaMetaLoadedIds[cleanId] = true;
+    window.fbq("init", cleanId, initMatched);
+    if (vid) {
+      window.__orvaMetaVisitorAmApplied = window.__orvaMetaVisitorAmApplied || {};
+      window.__orvaMetaVisitorAmApplied[cleanId] = true;
+    }
+    return true;
+  } catch {
+    return false;
   }
 }
 

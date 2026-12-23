@@ -27,6 +27,7 @@ import {
 import { computeCanonicalPayloadHash } from "@/lib/payload-hash";
 import type { OrderRiskAssessment } from "@/lib/risk/contracts";
 import { evaluateOrderRiskForCheckout, updateCustomerRiskReputation } from "@/lib/risk/order-risk-engine";
+import { resolvePreferredPublicIp } from "@/lib/security/client-ip";
 import { safePublicErrorMessage } from "@/lib/security/html-csv-sanitize";
 import { getAdminSettingsInternal } from "@/lib/settings/server";
 import {
@@ -305,17 +306,9 @@ async function captureMetaRequestTelemetry(
     const { headers, cookies } = await import("next/headers");
     try {
       const hdrs = await headers();
-      const rawIpCandidates = [
-        hdrs.get("cf-connecting-ip"),
-        hdrs.get("x-real-ip"),
-        ...(hdrs.get("x-forwarded-for")?.split(",") ?? []),
-      ]
-        .map((v) => v?.trim() ?? "")
-        .filter((v) => v && v.toLowerCase() !== "unknown");
-      // Prefer IPv6 over IPv4 per Meta Conversions API recommendation
-      const preferredIp = rawIpCandidates.find((ip) => ip.includes(":")) ?? rawIpCandidates[0] ?? "";
+      const preferredIp = resolvePreferredPublicIp(hdrs);
       if (preferredIp) {
-        clientIp = preferredIp.slice(0, 128);
+        clientIp = preferredIp;
       }
       const ua = hdrs.get("user-agent")?.trim();
       if (ua) clientUserAgent = ua.slice(0, 512);

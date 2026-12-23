@@ -1,5 +1,10 @@
+import { NextRequest } from "next/server";
+
+import { resolvePublicMetaPixelRuntimeConfig } from "../../src/lib/analytics/meta-pixel";
 import { shouldUseUnoptimizedImage } from "../../src/lib/media/image-utils";
+import { resolvePreferredPublicIp } from "../../src/lib/security/client-ip";
 import { DEFAULT_COD_FORM_CONFIG } from "../../src/lib/settings/storefront-theme";
+import { middleware } from "../../src/middleware";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -108,6 +113,61 @@ async function runTests() {
     const productView = readRepoFile("src/components/storefront/pack/spear-cupertino-product-view.tsx");
     assert.match(productView, /69 ولاية/);
     assert.doesNotMatch(productView, /58 ولاية/);
+  });
+
+  await test("Middleware redirects /speaker and legacy pack routes in a single 301 preserving mixed-case fbclid", () => {
+    const fbclid = "IwY2xjawMixedCaseToken_0123456789_AbCdEfGh";
+    const req1 = new NextRequest(`https://speardz.vercel.app/speaker?fbclid=${fbclid}&utm_source=facebook`);
+    const res1 = middleware(req1);
+    assert.equal(res1.status, 301);
+    assert.equal(
+      res1.headers.get("location"),
+      `https://speardz.vercel.app/p/speaker_mic_bs232/?fbclid=${fbclid}&utm_source=facebook`,
+    );
+
+    const req2 = new NextRequest(`https://speardz.vercel.app/pack1/?fbclid=${fbclid}`);
+    const res2 = middleware(req2);
+    assert.equal(res2.status, 301);
+    assert.equal(res2.headers.get("location"), `https://speardz.vercel.app/p/pack_hightech_5in1/?fbclid=${fbclid}`);
+  });
+
+  await test("/p/[slug]/ exports generateStaticParams + dynamicParams and MetaPixel boots synchronously in <head>", () => {
+    const slugPage = readRepoFile("src/app/(storefront)/p/[slug]/page.tsx");
+    assert.match(slugPage, /export const dynamicParams = true;/);
+    assert.match(slugPage, /export async function generateStaticParams/);
+
+    const rootLayout = readRepoFile("src/app/layout.tsx");
+    assert.match(rootLayout, /<MetaPixelHeadScript/);
+    assert.match(rootLayout, /resolvePublicMetaPixelRuntimeConfig/);
+    assert.match(rootLayout, /rel="preconnect"\s+href="https:\/\/connect\.facebook\.net"/);
+
+    const sfLayout = readRepoFile("src/app/(storefront)/layout.tsx");
+    assert.match(sfLayout, /resolvePublicMetaPixelRuntimeConfig/);
+
+    const resolved = resolvePublicMetaPixelRuntimeConfig({
+      pixelId: "1865890014396791",
+      enabled: true,
+      scope: "selected",
+      pages: ["/p/speaker_mic_bs232"],
+      usdToDzdRate: 280,
+    });
+    assert.equal(resolved.pixelId, "1865890014396791");
+    assert.equal(resolved.usdToDzdRate, 280);
+    assert.equal(resolved.scope, "selected");
+  });
+
+  await test("resolvePreferredPublicIp ignores internal IPs, checks x-vercel-forwarded-for, and prefers public IPv6", () => {
+    const h1 = new Headers({
+      "x-vercel-forwarded-for": "127.0.0.1, 105.101.20.30, 2001:4860:4860::8888",
+      "x-forwarded-for": "192.168.1.10, 41.96.1.2",
+    });
+    assert.equal(resolvePreferredPublicIp(h1), "2001:4860:4860::8888");
+
+    const h2 = new Headers({
+      "cf-connecting-ip": "10.0.0.1",
+      "x-vercel-forwarded-for": "41.104.55.66",
+    });
+    assert.equal(resolvePreferredPublicIp(h2), "41.104.55.66");
   });
 
   console.log(`\nALL ${passed} PERFORMANCE & LOCK TESTS PASSED`);

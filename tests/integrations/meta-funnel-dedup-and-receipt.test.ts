@@ -273,12 +273,31 @@ async function runTests() {
     let updatedMetadata: Record<string, unknown> | null = null;
     const fakeDb: ReceiptEmailDbAdapter = {
       async findOrderByNumber(num) {
-        return num === orderNum ? { id: "uuid-order-1", metadata: { existingKey: "keep" } } : null;
+        return num === orderNum
+          ? {
+              id: "uuid-order-1",
+              metadata: { existingKey: "keep" },
+              customerPhone: "0550123456",
+              customerName: "Karim Benali",
+              wilayaCode: 16,
+              wilayaName: "الجزائر",
+              communeName: "الجزائر الوسطى",
+              fbp: "fb.2.1700000000123.1122334455",
+              fbc: "fb.1.1700000000123.IwAR2ValidClickIdValue123456789",
+              visitorId: "visitor_optin_123456",
+            }
+          : null;
       },
       async updateOrderMetadata(_id, nextMeta) {
         updatedMetadata = nextMeta;
         return true;
       },
+    };
+
+    const capiCalls: Array<Record<string, unknown>> = [];
+    const mockFetch: typeof fetch = async (_url, init) => {
+      capiCalls.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
+      return new Response(JSON.stringify({ events_received: 1 }), { status: 200 });
     };
 
     // Reject missing consent
@@ -289,7 +308,7 @@ async function runTests() {
         email: "Buyer@Example.com",
         marketingConsent: false,
       }),
-      { dbAdapter: fakeDb, skipRateLimit: true },
+      { dbAdapter: fakeDb, fetchImpl: mockFetch, getConfig: async () => MOCK_CONFIG, skipRateLimit: true },
     );
     assert.equal(noConsentRes.status, 400);
     assert.equal(updatedMetadata, null);
@@ -302,12 +321,13 @@ async function runTests() {
         email: "Buyer@Example.com",
         marketingConsent: true,
       }),
-      { dbAdapter: fakeDb, skipRateLimit: true },
+      { dbAdapter: fakeDb, fetchImpl: mockFetch, getConfig: async () => MOCK_CONFIG, skipRateLimit: true },
     );
     assert.equal(badTokenRes.status, 403);
     assert.equal(updatedMetadata, null);
+    assert.equal(capiCalls.length, 0);
 
-    // Accept valid opt-in
+    // Accept valid opt-in & dispatch CustomerEmailOptIn (never Purchase)
     const okRes = await handleReceiptEmailRequest(
       makeJsonReq("https://speardz.vercel.app/api/checkout/receipt-email/", {
         orderNumber: orderNum,
@@ -315,7 +335,7 @@ async function runTests() {
         email: "  Buyer@Example.com  ",
         marketingConsent: true,
       }),
-      { dbAdapter: fakeDb, skipRateLimit: true },
+      { dbAdapter: fakeDb, fetchImpl: mockFetch, getConfig: async () => MOCK_CONFIG, skipRateLimit: true },
     );
     assert.equal(okRes.status, 200);
     const okJson = (await okRes.json()) as { success: boolean; emailSaved: boolean };
@@ -326,6 +346,31 @@ async function runTests() {
     assert.equal((updatedMetadata as Record<string, unknown>).customerEmail, "buyer@example.com");
     assert.equal((updatedMetadata as Record<string, unknown>).emailMarketingOptIn, true);
     assert.equal((updatedMetadata as Record<string, unknown>).emailOptInSource, "confirmation_page");
+
+    assert.equal(capiCalls.length, 1);
+    const capiEvt = (capiCalls[0].data as Array<Record<string, unknown>>)[0];
+    assert.equal(capiEvt.event_name, "CustomerEmailOptIn");
+    assert.equal(capiEvt.event_id, `email_optin:${orderNum}`);
+    const userData = capiEvt.user_data as Record<string, unknown>;
+    assert.deepEqual(userData.em, [sha256Hex("buyer@example.com")]);
+    assert.ok(Array.isArray(userData.ph) && userData.ph.length === 1);
+    assert.ok(Array.isArray(userData.external_id));
+
+    // CAPI network failure must NEVER fail email persistence
+    const failingFetch: typeof fetch = async () => {
+      throw new Error("Meta network timeout");
+    };
+    const resilientRes = await handleReceiptEmailRequest(
+      makeJsonReq("https://speardz.vercel.app/api/checkout/receipt-email/", {
+        orderNumber: orderNum,
+        token,
+        email: "second@example.com",
+        marketingConsent: true,
+      }),
+      { dbAdapter: fakeDb, fetchImpl: failingFetch, getConfig: async () => MOCK_CONFIG, skipRateLimit: true },
+    );
+    assert.equal(resilientRes.status, 200);
+    assert.equal(((await resilientRes.json()) as { emailSaved: boolean }).emailSaved, true);
   });
 
   await test("COD form stays email-free by default and DynamicPackLayout suppresses duplicate ViewContent", () => {
