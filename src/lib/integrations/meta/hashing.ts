@@ -14,6 +14,33 @@ export const DEFAULT_USD_TO_DZD_RATE = 245;
 export const STRICT_META_FBCLID_REGEX = /^[A-Za-z0-9_.=-]+$/;
 export const STRICT_META_FBP_REGEX = /^fb\.[0-2]\.[1-9]\d{9,12}\.[A-Za-z0-9_.-]+$/;
 export const STRICT_META_FBC_REGEX = /^fb\.[0-2]\.[1-9]\d{12}\.[A-Za-z0-9_.=-]+$/;
+export const MIN_META_FBCLID_LENGTH = 7;
+export const MAX_META_FBCLID_LENGTH = 2000;
+export const MAX_META_FBC_LENGTH = 2048;
+export const INVALID_FBCLID_PLACEHOLDERS = new Set([
+  "fbclid",
+  "null",
+  "undefined",
+  "none",
+  "nan",
+  "true",
+  "false",
+  "test",
+  "example",
+  "clickid",
+]);
+
+export type MetaFbcValidationReason =
+  | "missing"
+  | "too_long"
+  | "malformed_format"
+  | "literal_placeholder"
+  | "too_short"
+  | "invalid_fbclid";
+
+export type MetaFbcValidationResult =
+  | { ok: true; value: string }
+  | { ok: false; reason: MetaFbcValidationReason };
 
 const PII_QUERY_PARAM_KEYS = new Set([
   "name",
@@ -242,25 +269,61 @@ function parseStrictTimestampMs(value?: string | Date | number | null): number |
   return ms;
 }
 
-/** Validates a raw Meta `fbclid` click ID (non-empty, URL-safe, no whitespace or template placeholders). */
+/** Validates a raw Meta `fbclid` click ID without modifying or truncating it. */
 export function isValidMetaFbclid(raw?: string | null): boolean {
-  const clean = String(raw ?? "").trim();
-  return Boolean(clean) && clean.length <= 2000 && !clean.startsWith("{{") && STRICT_META_FBCLID_REGEX.test(clean);
+  if (typeof raw !== "string") return false;
+  const clean = raw.trim();
+  if (!clean || clean.length < MIN_META_FBCLID_LENGTH || clean.length > MAX_META_FBCLID_LENGTH) return false;
+  if (clean.startsWith("{{") || !STRICT_META_FBCLID_REGEX.test(clean)) return false;
+  if (INVALID_FBCLID_PLACEHOLDERS.has(clean.toLowerCase())) return false;
+  if (clean.length < 16 && /^[a-z]+$/.test(clean)) return false;
+  return true;
+}
+
+/** Strictly validates a Meta `fbc` value (`fb.<0-2>.<13-digit-ms>.<fbclid>`) without mutating or slicing it. */
+export function validateMetaFbcPayload(raw?: string | null): MetaFbcValidationResult {
+  if (typeof raw !== "string") return { ok: false, reason: "missing" };
+  const clean = raw.trim();
+  if (!clean) return { ok: false, reason: "missing" };
+  if (clean.length > MAX_META_FBC_LENGTH) return { ok: false, reason: "too_long" };
+  if (!STRICT_META_FBC_REGEX.test(clean)) return { ok: false, reason: "malformed_format" };
+  const parts = clean.split(".");
+  if (parts.length < 4) return { ok: false, reason: "malformed_format" };
+  const clickPart = parts.slice(3).join(".");
+  if (INVALID_FBCLID_PLACEHOLDERS.has(clickPart.toLowerCase())) {
+    return { ok: false, reason: "literal_placeholder" };
+  }
+  if (clickPart.length < MIN_META_FBCLID_LENGTH) {
+    return { ok: false, reason: "too_short" };
+  }
+  if (!isValidMetaFbclid(clickPart)) {
+    return { ok: false, reason: "invalid_fbclid" };
+  }
+  return { ok: true, value: clean };
+}
+
+/**
+ * Checks whether an `fbc` click segment matches a raw `fbclid`, allowing ONLY an exact
+ * match or Meta's official `capi-param-builder-nodejs` appended token (`.AQ...`).
+ */
+export function isMatchingMetaFbcClick(fbcClick: string, rawFbclid: string): boolean {
+  if (!fbcClick || !rawFbclid) return false;
+  if (fbcClick === rawFbclid) return true;
+  if (!fbcClick.startsWith(`${rawFbclid}.`)) return false;
+  const suffix = fbcClick.slice(rawFbclid.length + 1);
+  return /^AQ[A-Za-z0-9_-]{4,32}$/.test(suffix);
 }
 
 /** Extracts verbatim `fbclid` from a strictly valid Meta `fbc` string (`fb.<0-2>.<13-digit-ms>.<fbclid>`). */
 export function extractFbclidFromMetaFbc(raw?: string | null): string | undefined {
-  const clean = String(raw ?? "").trim();
-  if (!clean || clean.length > 2048 || !STRICT_META_FBC_REGEX.test(clean)) return undefined;
-  const parts = clean.split(".");
-  if (parts.length < 4) return undefined;
-  const clickPart = parts.slice(3).join(".");
-  return isValidMetaFbclid(clickPart) ? clickPart : undefined;
+  const checked = validateMetaFbcPayload(raw);
+  if (!checked.ok) return undefined;
+  return checked.value.split(".").slice(3).join(".");
 }
 
 /** Validates official Meta Conversions API `fbc` format (`fb.<0-2>.<13-digit-ms>.<fbclid>`). */
 export function isValidMetaFbc(raw?: string | null): boolean {
-  return Boolean(extractFbclidFromMetaFbc(raw));
+  return validateMetaFbcPayload(raw).ok;
 }
 
 /** Validates official Meta `fbp` format (`fb.<0-2>.<timestamp>.<id>`). */
@@ -272,21 +335,23 @@ export function isValidMetaFbp(raw?: string | null): boolean {
 /**
  * Formats a Meta `fbc` (`fb.1.<unix_ms>.<fbclid>`) ONLY when given an already valid `fbc`
  * or a genuine `fbclid` paired with an explicit valid millisecond click timestamp.
- * Rejects malformed values and never fabricates a timestamp from missing/invalid inputs.
+ * Rejects malformed or over-long values without truncating or fabricating timestamps.
  */
 export function buildMetaFbc(
   fbclidOrFbc?: string | null,
   clickTimestampMs?: string | Date | number | null,
 ): string | undefined {
-  const clean = String(fbclidOrFbc ?? "").trim();
+  if (typeof fbclidOrFbc !== "string") return undefined;
+  const clean = fbclidOrFbc.trim();
   if (!clean) return undefined;
   if (clean.startsWith("fb.")) {
-    return isValidMetaFbc(clean) ? clean.slice(0, 2048) : undefined;
+    return isValidMetaFbc(clean) ? clean : undefined;
   }
   if (!isValidMetaFbclid(clean)) return undefined;
   const resolvedMs = parseStrictTimestampMs(clickTimestampMs);
   if (resolvedMs === undefined) return undefined;
-  return `fb.1.${resolvedMs}.${clean.slice(0, 2000)}`;
+  const candidate = `fb.1.${resolvedMs}.${clean}`;
+  return candidate.length <= MAX_META_FBC_LENGTH ? candidate : undefined;
 }
 
 function normalizeClientIp(raw?: string | null): string | undefined {
@@ -382,24 +447,15 @@ export function buildMetaUserData(input: MetaUserDataInput): MetaUserData {
     userData.fbp = cleanFbp.slice(0, 255);
   }
 
-  const explicitFbc = String(input.fbc ?? "").trim();
-  const cleanFbclid = String(input.fbclid ?? "").trim();
+  const explicitFbc = typeof input.fbc === "string" ? input.fbc.trim() : "";
+  const cleanFbclid = typeof input.fbclid === "string" ? input.fbclid.trim() : "";
   if (isValidMetaFbc(explicitFbc)) {
     const cookieFbclid = extractFbclidFromMetaFbc(explicitFbc);
-    if (cookieFbclid) {
-      if (isValidMetaFbclid(cleanFbclid)) {
-        if (cleanFbclid === cookieFbclid) {
-          userData.fbc = explicitFbc.slice(0, 2048);
-        } else if (cleanFbclid.length > cookieFbclid.length && cleanFbclid.startsWith(cookieFbclid)) {
-          // Recover longer exact fbclid while keeping original click timestamp from valid stored _fbc
-          const prefix = explicitFbc.split(".").slice(0, 3).join(".");
-          userData.fbc = `${prefix}.${cleanFbclid.slice(0, 2000)}`.slice(0, 2048);
-        }
-        // If explicitFbc belongs to a different click ID than cleanFbclid, omit mismatched fbc rather than attributing to wrong click
-      } else {
-        userData.fbc = explicitFbc.slice(0, 2048);
-      }
+    if (cookieFbclid && (!cleanFbclid || isMatchingMetaFbcClick(cookieFbclid, cleanFbclid))) {
+      // Exact verbatim pass-through: NEVER mutate case, timestamp, subdomainIndex, or length.
+      userData.fbc = explicitFbc;
     }
+    // Omit mismatched/conflicting fbc rather than rewriting or splicing it.
   }
   // Never fabricate user_data.fbc from createdAt or current time when genuine fbc is absent or invalid
 

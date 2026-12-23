@@ -33,7 +33,21 @@ export interface OrderAttribution {
 const FBP_COOKIE_REGEX = /^fb\.[0-2]\.[1-9]\d{9,12}\.[A-Za-z0-9_.-]+$/;
 const FBC_COOKIE_REGEX = /^fb\.[0-2]\.[1-9]\d{12}\.[A-Za-z0-9_.=-]+$/;
 const FBCLID_VALUE_REGEX = /^[A-Za-z0-9_.=-]+$/;
+const MIN_META_FBCLID_LENGTH = 7;
+const MAX_FBCLID_LENGTH = 2000;
 const MAX_CLICK_ID_LENGTH = 2048;
+const INVALID_FBCLID_PLACEHOLDERS = new Set([
+  "fbclid",
+  "null",
+  "undefined",
+  "none",
+  "nan",
+  "true",
+  "false",
+  "test",
+  "example",
+  "clickid",
+]);
 const FBC_COOKIE_MAX_AGE_SECONDS = 90 * 24 * 60 * 60; // 90 days per Meta specification
 export const VISITOR_ID_COOKIE_NAME = "_sdz_vid";
 const VISITOR_ID_REGEX = /^[a-zA-Z0-9_-]{12,64}$/;
@@ -78,10 +92,15 @@ export function getOrCreateVisitorId(options?: {
   return generated;
 }
 
-/** Validates a raw Meta `fbclid` query parameter value. */
+/** Validates a raw Meta `fbclid` query parameter value without mutating or truncating it. */
 export function isValidFbclid(raw?: string | null): boolean {
-  const clean = typeof raw === "string" ? raw.trim() : "";
-  return Boolean(clean) && clean.length <= 2000 && !clean.startsWith("{{") && FBCLID_VALUE_REGEX.test(clean);
+  if (typeof raw !== "string") return false;
+  const clean = raw.trim();
+  if (!clean || clean.length < MIN_META_FBCLID_LENGTH || clean.length > MAX_FBCLID_LENGTH) return false;
+  if (clean.startsWith("{{") || !FBCLID_VALUE_REGEX.test(clean)) return false;
+  if (INVALID_FBCLID_PLACEHOLDERS.has(clean.toLowerCase())) return false;
+  if (clean.length < 16 && /^[a-z]+$/.test(clean)) return false;
+  return true;
 }
 
 /** Extracts verbatim `fbclid` from a strictly valid `fbc` value (`fb.<0-2>.<13-digit-ms>.<fbclid>`). */
@@ -121,7 +140,7 @@ export function readFbcFromCookie(cookieString?: string): string | undefined {
   if (!match) return undefined;
   try {
     const value = decodeURIComponent(match[1]).trim();
-    return isValidFbc(value) ? value.slice(0, MAX_CLICK_ID_LENGTH) : undefined;
+    return isValidFbc(value) ? value : undefined;
   } catch {
     return undefined;
   }
@@ -167,13 +186,14 @@ export function buildFbcFromFbclid(fbclid?: string | null, timestampMs = Date.no
   const clean = typeof fbclid === "string" ? fbclid.trim() : "";
   if (!clean) return undefined;
   if (clean.startsWith("fb.")) {
-    return isValidFbc(clean) ? clean.slice(0, MAX_CLICK_ID_LENGTH) : undefined;
+    return isValidFbc(clean) ? clean : undefined;
   }
   if (!isValidFbclid(clean)) return undefined;
   if (!Number.isFinite(timestampMs) || timestampMs < 1_000_000_000_000 || timestampMs > 9_999_999_999_999) {
     return undefined;
   }
-  return `fb.1.${Math.round(timestampMs)}.${clean.slice(0, 2000)}`;
+  const candidate = `fb.1.${Math.round(timestampMs)}.${clean}`;
+  return candidate.length <= MAX_CLICK_ID_LENGTH ? candidate : undefined;
 }
 
 /**
@@ -270,7 +290,7 @@ export function parseAttributionFromUrl(
   const fbCampaignId = readCleanParam(params, "fb_campaign_id", "campaign_id", "utm_id");
   const fbAdsetId = readCleanParam(params, "fb_adset_id", "adset_id");
   const fbAdId = readCleanParam(params, "fb_ad_id", "ad_id");
-  const rawUrlFbclid = readParamWithLimit(params, MAX_CLICK_ID_LENGTH, "fbclid");
+  const rawUrlFbclid = params.get("fbclid")?.trim();
   const urlFbclid = rawUrlFbclid && isValidFbclid(rawUrlFbclid) ? rawUrlFbclid : undefined;
   const cookieFbc = readFbcFromCookie(options?.cookieString);
   const cookieFbclid = extractFbclidFromFbc(cookieFbc);

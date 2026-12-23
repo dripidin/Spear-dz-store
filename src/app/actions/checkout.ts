@@ -10,10 +10,12 @@ import { detectVpnProxySignals } from "@/lib/integrations/apps-extensions";
 import { onOrderCreatedMetaCapi } from "@/lib/integrations/meta/capi-service";
 import {
   extractFbclidFromMetaFbc,
+  isMatchingMetaFbcClick,
   isValidMetaFbc,
   isValidMetaFbclid,
   isValidMetaFbp,
 } from "@/lib/integrations/meta/hashing";
+import { resolveServerMetaParams } from "@/lib/integrations/meta/param-builder";
 import { dispatchOrderWebhooksAndSync, notifyLowStockIfNeeded } from "@/lib/integrations/outbound-webhooks";
 import {
   type FallbackOrderRecord,
@@ -281,9 +283,9 @@ async function captureMetaRequestTelemetry(
   clientUserAgent?: string;
   eventSourceUrl?: string;
 }> {
-  let fbp = isValidMetaFbp(validatedFbp) ? validatedFbp!.trim().slice(0, 255) : undefined;
-  let fbc: string | undefined = isValidMetaFbc(validatedFbc) ? validatedFbc!.trim().slice(0, 2048) : undefined;
-  let fbclid = isValidMetaFbclid(validatedFbclid) ? validatedFbclid!.trim().slice(0, 2000) : undefined;
+  let fbp = isValidMetaFbp(validatedFbp) ? validatedFbp!.trim() : undefined;
+  let fbc: string | undefined = isValidMetaFbc(validatedFbc) ? validatedFbc!.trim() : undefined;
+  let fbclid = isValidMetaFbclid(validatedFbclid) ? validatedFbclid!.trim() : undefined;
   let visitorId =
     validatedVisitorId && /^[a-zA-Z0-9_-]{12,64}$/.test(validatedVisitorId.trim())
       ? validatedVisitorId.trim()
@@ -291,6 +293,7 @@ async function captureMetaRequestTelemetry(
   let clientIp: string | undefined;
   let clientUserAgent: string | undefined;
   let refererUrl: string | undefined;
+  let requestHost: string | undefined;
 
   try {
     const { headers, cookies } = await import("next/headers");
@@ -312,33 +315,51 @@ async function captureMetaRequestTelemetry(
       if (ua) clientUserAgent = ua.slice(0, 512);
       const ref = hdrs.get("referer")?.trim();
       if (ref) refererUrl = ref;
+      const hostHdr = (hdrs.get("x-forwarded-host") || hdrs.get("host") || "").trim();
+      if (hostHdr) requestHost = hostHdr;
     } catch {
       // Outside Next.js request scope (e.g. unit tests)
     }
 
     try {
       const cookieStore = await cookies();
-      const cookieFbp = cookieStore.get("_fbp")?.value?.trim();
-      if (cookieFbp && isValidMetaFbp(cookieFbp)) {
-        // Real browser _fbp cookie strictly wins over client storage value
-        fbp = cookieFbp.slice(0, 255);
-      }
       const cookieVid = cookieStore.get("_sdz_vid")?.value?.trim();
       if (cookieVid && /^[a-zA-Z0-9_-]{12,64}$/.test(cookieVid)) {
         visitorId = cookieVid;
       }
-      const cookieFbc = cookieStore.get("_fbc")?.value?.trim();
-      if (cookieFbc && isValidMetaFbc(cookieFbc)) {
-        const cleanCookieFbc = cookieFbc.slice(0, 2048);
-        const cookieFbclid = extractFbclidFromMetaFbc(cleanCookieFbc);
+      const serverCookieFbp = cookieStore.get("_fbp")?.value?.trim();
+      const serverCookieFbc = cookieStore.get("_fbc")?.value?.trim();
+      const resolved = resolveServerMetaParams({
+        host: requestHost,
+        refererUrl,
+        cookies: {
+          _fbp: serverCookieFbp,
+          _fbc: serverCookieFbc,
+        },
+        queryFbclid: fbclid,
+        clientIp,
+      });
+
+      // Preserve real server cookies/ParamBuilder outputs without mutating or truncating them.
+      if (serverCookieFbp && isValidMetaFbp(serverCookieFbp)) {
+        fbp = serverCookieFbp;
+      } else if (!fbp && resolved.fbp) {
+        fbp = resolved.fbp;
+      }
+
+      if (serverCookieFbc && isValidMetaFbc(serverCookieFbc)) {
+        const cookieFbclid = extractFbclidFromMetaFbc(serverCookieFbc);
         if (!fbclid) {
-          fbc = cleanCookieFbc;
+          fbc = serverCookieFbc;
           if (cookieFbclid) fbclid = cookieFbclid;
-        } else if (cookieFbclid === fbclid || !fbc) {
-          // Real server _fbc cookie strictly wins for matching fbclid
-          if (cookieFbclid === fbclid) {
-            fbc = cleanCookieFbc;
-          }
+        } else if (cookieFbclid && isMatchingMetaFbcClick(cookieFbclid, fbclid)) {
+          fbc = serverCookieFbc;
+        }
+      } else if (!fbc && resolved.fbc) {
+        const builtFbclid = extractFbclidFromMetaFbc(resolved.fbc);
+        if (!fbclid || (builtFbclid && isMatchingMetaFbcClick(builtFbclid, fbclid))) {
+          fbc = resolved.fbc;
+          if (!fbclid && builtFbclid) fbclid = builtFbclid;
         }
       }
     } catch {
@@ -353,7 +374,7 @@ async function captureMetaRequestTelemetry(
     const fbcClick = extractFbclidFromMetaFbc(fbc);
     if (!fbcClick) {
       fbc = undefined;
-    } else if (fbclid && fbcClick !== fbclid) {
+    } else if (fbclid && !isMatchingMetaFbcClick(fbcClick, fbclid)) {
       fbc = undefined;
     } else if (!fbclid) {
       fbclid = fbcClick;

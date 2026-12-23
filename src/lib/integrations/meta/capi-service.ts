@@ -33,7 +33,13 @@ import {
   buildMetaPurchaseEventId,
   DEFAULT_META_USD_TO_DZD_RATE,
 } from "./custom-data";
-import { buildMetaUserData, type MetaUserData, sanitizeEventSourceUrl, sha256Hex } from "./hashing";
+import {
+  buildMetaUserData,
+  type MetaUserData,
+  sanitizeEventSourceUrl,
+  sha256Hex,
+  validateMetaFbcPayload,
+} from "./hashing";
 import crypto from "node:crypto";
 
 export const DEFAULT_META_API_VERSION = "v25.0";
@@ -1023,6 +1029,29 @@ async function dispatchClaimedEvent(
     return { status: "RETRY_SCHEDULED", error: msg };
   }
 
+  const dispatchUserData: Record<string, unknown> =
+    row.user_data && typeof row.user_data === "object" && !Array.isArray(row.user_data)
+      ? { ...(row.user_data as Record<string, unknown>) }
+      : {};
+  if (dispatchUserData.fbc !== undefined) {
+    const rawFbc = typeof dispatchUserData.fbc === "string" ? dispatchUserData.fbc : String(dispatchUserData.fbc ?? "");
+    const fbcCheck = validateMetaFbcPayload(rawFbc);
+    if (!fbcCheck.ok) {
+      delete dispatchUserData.fbc;
+      console.warn(
+        "[Meta CAPI fbc Omitted]",
+        JSON.stringify({
+          eventName: row.event_name,
+          eventId: row.event_id,
+          orderId: row.order_id,
+          reason: fbcCheck.reason,
+        }),
+      );
+    } else {
+      dispatchUserData.fbc = fbcCheck.value;
+    }
+  }
+
   const testCode = (row.test_event_code || config.testEventCode || "").trim();
   const payload: Record<string, unknown> = {
     data: [
@@ -1032,7 +1061,7 @@ async function dispatchClaimedEvent(
         event_id: row.event_id,
         action_source: row.action_source || "website",
         event_source_url: sanitizeEventSourceUrl(row.event_source_url),
-        user_data: row.user_data,
+        user_data: dispatchUserData,
         custom_data: row.custom_data,
       },
     ],
