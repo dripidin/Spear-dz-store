@@ -141,6 +141,31 @@ function runTests() {
     "Meta CAPI API and Settings UI support 100-event fetch, balanced per-event loading, and 3-column tables",
   );
 
+  // 5b. Older PERMANENT_FAILED rows stay prioritized ahead of newer SENT rows (never buried past page 1)
+  const failedOlderEvent: MetaOutboxRowLike = {
+    id: "ev-failed-old",
+    eventName: "Purchase",
+    eventId: "purchase:PACK_HIGHTECH_5IN1-892425",
+    orderId: "PACK_HIGHTECH_5IN1-892425",
+    status: "PERMANENT_FAILED",
+    attemptCount: 1,
+    maxAttempts: 5,
+    httpStatus: 401,
+    metaFbtraceId: null,
+    errorMessage: "Invalid OAuth access token",
+    createdAt: "2026-12-21T15:42:41.000Z",
+  };
+  const withOlderFailed = buildMetaOutboxLogBuckets(
+    [...Array.from({ length: 30 }, (_, i) => makeOutboxRow(i + 1, "Purchase")), failedOlderEvent],
+    { filter: "Purchase", limitPerColumn: 20 },
+  );
+  verify(
+    withOlderFailed[0].events.length === 20 &&
+      withOlderFailed[0].events[0].orderId === "PACK_HIGHTECH_5IN1-892425" &&
+      withOlderFailed[0].events[0].status === "PERMANENT_FAILED",
+    "Older PERMANENT_FAILED Purchase rows surface at the top ahead of newer SENT events",
+  );
+
   // 6. WhatsApp normalization, template fallback, Upsell migration & order-table wiring
   const sanitizedWa = sanitizeWhatsAppSettings({ businessPhoneNumber: "0784443486" });
   const upgradedUpsell = sanitizeUpsellSettings({

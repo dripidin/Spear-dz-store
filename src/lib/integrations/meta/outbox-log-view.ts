@@ -62,24 +62,41 @@ export function buildMetaOutboxLogBuckets<T extends MetaOutboxRowLike>(
     }
   }
 
+  const prioritizeAttentionRows = (rows: T[]): T[] => {
+    const attention: T[] = [];
+    const settled: T[] = [];
+    for (const row of rows) {
+      if (row.status !== "SENT" && row.status !== "SKIPPED") {
+        attention.push(row);
+      } else {
+        settled.push(row);
+      }
+    }
+    return [...attention, ...settled];
+  };
+
+  const orderedPurchase = prioritizeAttentionRows(purchase);
+  const orderedDelivered = prioritizeAttentionRows(delivered);
+  const orderedOther = prioritizeAttentionRows(other);
+
   const allBuckets: MetaOutboxLogBucket<T>[] = [
     {
       key: "Purchase",
       title: "Purchase",
-      totalCount: purchase.length,
-      events: purchase.slice(0, limit),
+      totalCount: orderedPurchase.length,
+      events: orderedPurchase.slice(0, limit),
     },
     {
       key: "OrderDelivered",
       title: "OrderDelivered",
-      totalCount: delivered.length,
-      events: delivered.slice(0, limit),
+      totalCount: orderedDelivered.length,
+      events: orderedDelivered.slice(0, limit),
     },
     {
       key: "other",
       title: "أحداث أخرى (Lead / اختبار)",
-      totalCount: other.length,
-      events: other.slice(0, limit),
+      totalCount: orderedOther.length,
+      events: orderedOther.slice(0, limit),
     },
   ];
 

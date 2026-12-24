@@ -2024,13 +2024,34 @@ export async function listMetaOutboxEvents(limit = 20, eventName?: string): Prom
   return data.map((row) => toMetaOutboxEventDto(row as unknown as MetaConversionEvent));
 }
 
+async function listMetaOutboxAttentionEvents(limit = 35): Promise<MetaOutboxEventDto[]> {
+  const supabase = getSafeSupabaseClient();
+  if (!supabase) return [];
+
+  const safeLimit = Math.max(1, Math.min(50, limit));
+  const { data, error } = await supabase
+    .from("meta_conversion_events")
+    .select("*")
+    .in("status", ["PERMANENT_FAILED", "RETRY_SCHEDULED", "PENDING", "PROCESSING"])
+    .order("created_at", { ascending: false })
+    .limit(safeLimit);
+
+  if (error || !Array.isArray(data)) return [];
+  return data.map((row) => toMetaOutboxEventDto(row as unknown as MetaConversionEvent));
+}
+
+function isAttentionOutboxStatus(status: string): boolean {
+  return status !== "SENT" && status !== "SKIPPED";
+}
+
 /**
  * Fetches balanced recent slices across `Purchase`, `OrderDelivered`, and other events
- * so busy Purchase traffic never hides recent OrderDelivered/Lead rows in the 3-column log.
+ * PLUS any pending/failed events so older failed rows are never hidden behind busy traffic.
  */
 export async function listMetaOutboxEventsBalanced(perEventLimit = 35): Promise<MetaOutboxEventDto[]> {
   const safePerEvent = Math.max(1, Math.min(50, perEventLimit));
-  const [purchases, delivered, others] = await Promise.all([
+  const [attentionRows, purchases, delivered, others] = await Promise.all([
+    listMetaOutboxAttentionEvents(safePerEvent),
     listMetaOutboxEvents(safePerEvent, "Purchase"),
     listMetaOutboxEvents(safePerEvent, "OrderDelivered"),
     listMetaOutboxEvents(safePerEvent, "other"),
@@ -2038,12 +2059,17 @@ export async function listMetaOutboxEventsBalanced(perEventLimit = 35): Promise<
 
   const seen = new Set<string>();
   const combined: MetaOutboxEventDto[] = [];
-  for (const row of [...purchases, ...delivered, ...others]) {
+  for (const row of [...attentionRows, ...purchases, ...delivered, ...others]) {
     if (seen.has(row.id)) continue;
     seen.add(row.id);
     combined.push(row);
   }
-  return combined.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  return combined.sort((a, b) => {
+    const aNeedsAttention = isAttentionOutboxStatus(a.status);
+    const bNeedsAttention = isAttentionOutboxStatus(b.status);
+    if (aNeedsAttention !== bNeedsAttention) return aNeedsAttention ? -1 : 1;
+    return Date.parse(b.createdAt) - Date.parse(a.createdAt);
+  });
 }
 
 /** Summarizes outbox queue & cron processing health without exposing PII or credentials. */
