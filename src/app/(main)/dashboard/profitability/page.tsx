@@ -3,9 +3,8 @@ import type { Metadata } from "next";
 import { ProfitabilityWorkspace } from "./_components/profitability-workspace";
 
 export const metadata: Metadata = {
-  title: "ربحية الحملات التلقائي (Meta Ads & COD) | SPEAR DZ",
-  description:
-    "تحليل ربحية حملات Meta Ads متعدد المنتجات مع حساب تلقائي لتكاليف الإرجاع الحقيقية من شركات الشحن وصافي الربح.",
+  title: "ربحية الإعلانات | سبير ديزاد SPEAR DZ",
+  description: "تحليل ربحية حملات Meta Ads مع حساب تلقائي لتكاليف الإرجاع الحقيقية من شركات الشحن وصافي الربح.",
 };
 
 export default function ProfitabilityPage() {

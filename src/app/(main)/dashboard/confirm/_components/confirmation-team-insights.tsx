@@ -2,7 +2,7 @@
 
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 
-import { Badge } from "@/components/ui/badge";
+import { Badge as ReuiBadge } from "@/components/reui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { type ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import { formatDzd } from "@/lib/orva-api";
@@ -190,9 +190,9 @@ export function ConfirmationTeamInsights({
                       </td>
                       <td className="p-3 font-semibold">{item.memberName || item.memberId}</td>
                       <td className="p-3">
-                        <Badge variant="outline" className="text-[10px]">
+                        <ReuiBadge variant="outline" size="xs">
                           {auditLabel(item.action)}
-                        </Badge>
+                        </ReuiBadge>
                       </td>
                       <td className="p-3 font-mono" dir="ltr">
                         {item.orderId || "—"}

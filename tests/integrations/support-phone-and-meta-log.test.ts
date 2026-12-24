@@ -84,7 +84,7 @@ function runTests() {
     "src/app/(main)/dashboard/products/designer/_components/canvas/canvas-container.tsx",
     "src/app/(main)/dashboard/products/designer/_components/canvas/canvas-v2.tsx",
     "src/lib/generator/product-page-html-generator.ts",
-    "src/app/(main)/dashboard/settings/_components/whatsapp-upsell-settings-card.tsx",
+    "src/app/(main)/dashboard/settings/_components/whatsapp-gateway-panel.tsx",
     "public/llms.txt",
   ];
   const forbiddenPatterns = ["0798282495", "213798282495", "0555000000", "213555000000", "0555 00 00 00"];
@@ -139,6 +139,31 @@ function runTests() {
       !metaUiSrc.includes("outboxEvents.slice(0, 10)") &&
       metaUiSrc.includes("lg:grid-cols-3"),
     "Meta CAPI API and Settings UI support 100-event fetch, balanced per-event loading, and 3-column tables",
+  );
+
+  // 5b. Older PERMANENT_FAILED rows stay prioritized ahead of newer SENT rows (never buried past page 1)
+  const failedOlderEvent: MetaOutboxRowLike = {
+    id: "ev-failed-old",
+    eventName: "Purchase",
+    eventId: "purchase:PACK_HIGHTECH_5IN1-892425",
+    orderId: "PACK_HIGHTECH_5IN1-892425",
+    status: "PERMANENT_FAILED",
+    attemptCount: 1,
+    maxAttempts: 5,
+    httpStatus: 401,
+    metaFbtraceId: null,
+    errorMessage: "Invalid OAuth access token",
+    createdAt: "2026-12-21T15:42:41.000Z",
+  };
+  const withOlderFailed = buildMetaOutboxLogBuckets(
+    [...Array.from({ length: 30 }, (_, i) => makeOutboxRow(i + 1, "Purchase")), failedOlderEvent],
+    { filter: "Purchase", limitPerColumn: 20 },
+  );
+  verify(
+    withOlderFailed[0].events.length === 20 &&
+      withOlderFailed[0].events[0].orderId === "PACK_HIGHTECH_5IN1-892425" &&
+      withOlderFailed[0].events[0].status === "PERMANENT_FAILED",
+    "Older PERMANENT_FAILED Purchase rows surface at the top ahead of newer SENT events",
   );
 
   // 6. WhatsApp normalization, template fallback, Upsell migration & order-table wiring

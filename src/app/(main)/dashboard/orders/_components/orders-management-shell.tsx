@@ -4,10 +4,11 @@ import Link from "next/link";
 
 import { BarChart3, RefreshCw, Settings2, ShoppingBag, ShoppingCart } from "lucide-react";
 
+import { OperationalPageHeader } from "@/app/(main)/dashboard/_components/operational-page-header";
 import { AbandonedOrdersPanel } from "@/components/conversion/abandoned-orders-panel";
+import { Badge as ReuiBadge } from "@/components/reui/badge";
 import { PendingReminderKick } from "@/components/telegram/pending-reminder-kick";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import {
@@ -21,63 +22,72 @@ function OrdersManagementContent({ workspace }: { workspace: "admin" | "member" 
   const showAdminLinks = workspace === "admin";
 
   return (
-    <div className="flex flex-col gap-4" dir="rtl">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-2xl sm:text-3xl font-bold leading-none">الطلبيات</h1>
-          <p className="text-muted-foreground text-xs sm:text-sm tabular-nums">
-            {formattedToday} • {allOrders.length.toLocaleString("en-US")} طلبية مسجلة
-          </p>
-        </div>
+    <div className="flex flex-col gap-5" dir="rtl">
+      <OperationalPageHeader
+        title="الطلبيات"
+        subtitle="متابعة الطلبيات المسجلة والطلبيات المتروكة غير المكتملة في مساحة واحدة."
+        meta={
+          <>
+            <ReuiBadge variant="secondary" size="lg" className="tabular-nums">
+              {allOrders.length.toLocaleString("en-US")} طلبية مسجلة
+            </ReuiBadge>
+            <ReuiBadge variant="outline" size="lg" className="tabular-nums">
+              {formattedToday}
+            </ReuiBadge>
+          </>
+        }
+        actions={
+          <>
+            {showAdminLinks ? (
+              <Button
+                nativeButton={false}
+                render={<Link href="/dashboard/ecommerce" />}
+                size="sm"
+                variant="outline"
+                className="gap-1.5"
+              >
+                <BarChart3 className="size-3.5" />
+                <span>الرئيسية</span>
+              </Button>
+            ) : null}
 
-        <div className="flex flex-wrap items-center justify-start gap-2 sm:justify-end">
-          {showAdminLinks ? (
             <Button
-              nativeButton={false}
-              render={<Link href="/dashboard/ecommerce" />}
+              type="button"
               size="sm"
               variant="outline"
+              onClick={() => void refreshAll()}
+              disabled={isRefreshing}
               className="gap-1.5"
+              aria-label="تحديث الطلبيات"
             >
-              <BarChart3 className="size-3.5" />
-              <span>الرئيسية</span>
+              <RefreshCw className={`size-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
+              <span>تحديث</span>
             </Button>
-          ) : null}
 
-          {showAdminLinks ? <Separator orientation="vertical" className="h-6" /> : null}
-
-          <Button
-            type="button"
-            size="icon-sm"
-            variant="outline"
-            onClick={() => void refreshAll()}
-            disabled={isRefreshing}
-            title="تحديث البيانات"
-            aria-label="تحديث الطلبيات"
-          >
-            <RefreshCw className={`size-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
-          </Button>
-
-          {showAdminLinks ? (
-            <Button
-              nativeButton={false}
-              render={<Link href="/dashboard/settings" />}
-              size="icon-sm"
-              variant="outline"
-              title="إعدادات المتجر"
-              aria-label="إعدادات المتجر"
-            >
-              <Settings2 className="size-3.5" />
-            </Button>
-          ) : null}
-        </div>
-      </div>
+            {showAdminLinks ? (
+              <Button
+                nativeButton={false}
+                render={<Link href="/dashboard/settings" />}
+                size="sm"
+                variant="outline"
+                className="gap-1.5"
+              >
+                <Settings2 className="size-3.5" />
+                <span>الإعدادات</span>
+              </Button>
+            ) : null}
+          </>
+        }
+      />
 
       <Tabs defaultValue="orders" className="w-full">
         <TabsList>
           <TabsTrigger value="orders" className="gap-1.5 text-xs">
             <ShoppingCart className="size-3.5" aria-hidden="true" />
             <span>الطلبيات المسجلة</span>
+            <ReuiBadge variant="outline" size="xs" className="font-mono tabular-nums">
+              {allOrders.length.toLocaleString("en-US")}
+            </ReuiBadge>
           </TabsTrigger>
           <TabsTrigger value="abandoned" className="gap-1.5 text-xs">
             <ShoppingBag className="size-3.5 text-amber-600" aria-hidden="true" />

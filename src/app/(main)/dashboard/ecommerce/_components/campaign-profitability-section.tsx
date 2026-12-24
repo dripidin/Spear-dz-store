@@ -7,6 +7,7 @@ import Link from "next/link";
 import { AlertTriangle, BarChart3, Bot, CheckCircle2, Coins, ExternalLink, RefreshCw, TrendingUp } from "lucide-react";
 
 import type { MetaAdCampaignSummary, MetaAdsDiagnostics } from "@/app/api/integrations/meta-ads/route";
+import { Badge as ReuiBadge } from "@/components/reui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -414,12 +415,12 @@ export function CampaignProfitabilitySection({
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="flex items-center gap-2 font-bold text-lg">
-            <BarChart3 className="size-5 text-primary" />
-            <span>ربحية الحملات الإعلانية (Meta Ads &amp; COD)</span>
-          </h2>
-          <p className="text-muted-foreground text-xs">
+        <div className="min-w-0 space-y-1">
+          <ReuiBadge variant="primary-light" size="lg" className="gap-1.5">
+            <BarChart3 className="size-3" />
+            <span>ربحية الحملات (Meta Ads &amp; COD)</span>
+          </ReuiBadge>
+          <p className="text-muted-foreground text-xs leading-relaxed">
             مطابقة زمنية كاملة ({TIME_RANGE_LABELS[activeTimeRange]}) بين صرف Meta والطلبيات وتكاليف التوصيل والمرتجعات.
           </p>
         </div>
@@ -431,7 +432,7 @@ export function CampaignProfitabilitySection({
               if (val) handleTimeRangeChange(val);
             }}
           >
-            <SelectTrigger className="h-8 w-40 text-xs">
+            <SelectTrigger className="h-8 w-full text-xs sm:w-40">
               <SelectValue placeholder="الفترة الزمنية" />
             </SelectTrigger>
             <SelectContent>
@@ -519,7 +520,7 @@ export function CampaignProfitabilitySection({
 
       {/* KPI Summary Strip: Realized vs Projected separated */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
+        <Card className="min-w-0 shadow-xs">
           <CardHeader className="pb-1.5">
             <CardDescription className="flex items-center justify-between text-xs">
               <span>الربح الصافي المحقق (Realized)</span>
@@ -539,7 +540,7 @@ export function CampaignProfitabilitySection({
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="min-w-0 shadow-xs">
           <CardHeader className="pb-1.5">
             <CardDescription className="flex items-center justify-between text-xs">
               <span>الربح المتوقع (Projected)</span>
@@ -552,7 +553,7 @@ export function CampaignProfitabilitySection({
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="min-w-0 shadow-xs">
           <CardHeader className="pb-1.5">
             <CardDescription className="text-xs">نسبة التأكيد والتسليم</CardDescription>
             <CardTitle className="font-mono text-xl tabular-nums">
@@ -564,7 +565,7 @@ export function CampaignProfitabilitySection({
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="min-w-0 shadow-xs">
           <CardHeader className="pb-1.5">
             <CardDescription className="text-xs">صرف الإعلانات والعائد (ROAS)</CardDescription>
             <CardTitle className="font-mono text-xl tabular-nums">{formatDzd(totals.adSpend)}</CardTitle>
@@ -579,19 +580,21 @@ export function CampaignProfitabilitySection({
       <Card>
         <CardHeader className="pb-2">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <Tabs value={groupLevel} onValueChange={(v) => setGroupLevel(v as ProfitabilityGroupingLevel)}>
-              <TabsList>
-                <TabsTrigger value="campaign" className="text-xs">
-                  حسب الحملة (Campaign)
-                </TabsTrigger>
-                <TabsTrigger value="adset" className="text-xs">
-                  حسب المجموعة (AdSet)
-                </TabsTrigger>
-                <TabsTrigger value="ad" className="text-xs">
-                  حسب الإعلان (Ad)
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
+            <div className="max-w-full overflow-x-auto">
+              <Tabs value={groupLevel} onValueChange={(v) => setGroupLevel(v as ProfitabilityGroupingLevel)}>
+                <TabsList>
+                  <TabsTrigger value="campaign" className="text-xs">
+                    حسب الحملة (Campaign)
+                  </TabsTrigger>
+                  <TabsTrigger value="adset" className="text-xs">
+                    حسب المجموعة (AdSet)
+                  </TabsTrigger>
+                  <TabsTrigger value="ad" className="text-xs">
+                    حسب الإعلان (Ad)
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
+            </div>
             <span className="text-xs text-muted-foreground">
               {rows.length} صف مطبق على {TIME_RANGE_LABELS[activeTimeRange]}
             </span>

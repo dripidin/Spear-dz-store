@@ -4,11 +4,14 @@ import * as React from "react";
 
 import dynamic from "next/dynamic";
 
-import { AlertCircle, Forklift, MapPin, RefreshCw } from "lucide-react";
+import { AlertCircle, MapPin, RefreshCw } from "lucide-react";
 
+import { OperationalPageHeader } from "@/app/(main)/dashboard/_components/operational-page-header";
+import { Badge as ReuiBadge } from "@/components/reui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
 import { resolveOriginHubInfo } from "@/data/geoalgeria/geo-helper";
 import { fetchOrvaOrders, formatDzd, type OrvaOrder } from "@/lib/orva-api";
 import { getWorkspaceOrdersRepository } from "@/lib/workspace/workspace-api";
@@ -16,6 +19,7 @@ import { useWorkspaceAudience, WorkspaceAudienceProvider } from "@/lib/workspace
 import type { WorkspaceAudience } from "@/lib/workspace/workspace-types";
 
 import { OrderSwitchDialog } from "../../ecommerce/_components/order-switch-dialog";
+import type { OrderRow } from "../../ecommerce/_components/recent-orders-table/schema";
 import { DeliveryStatsStrip } from "./delivery-stats-strip";
 import { SelectedShipmentSummary } from "./selected-shipment-summary";
 import { ShipmentDetailsCard } from "./shipment-details-card";
@@ -33,11 +37,37 @@ const AlgeriaMap = dynamic(() => import("./algeria-map").then((mod) => mod.Alger
   ),
 });
 
-function extractConversionsFromRemarks(remarks: any): { isSwitched: boolean } {
+interface LogisticsOrder {
+  id: string;
+  date: string;
+  customer: string;
+  phone: string;
+  wilaya: string;
+  commune: string;
+  deliveryType: string;
+  status: string;
+  total: string;
+  shippingFee: string;
+  priceNum?: number;
+  in_redex: boolean;
+  redex_tracking_code?: string;
+  remarks: unknown[];
+  isSwitched: boolean;
+  courierId: string | null;
+  courierName: string | null;
+  originHub: string | number | null;
+  rawOrder: Record<string, unknown>;
+}
+
+function isRemarkRecord(value: unknown): value is { event?: unknown; switch_status?: unknown } {
+  return typeof value === "object" && value !== null;
+}
+
+function extractConversionsFromRemarks(remarks: unknown): { isSwitched: boolean } {
   if (!remarks) return { isSwitched: false };
   const list = Array.isArray(remarks) ? remarks : [remarks];
   for (const r of list) {
-    if (typeof r === "object" && r !== null) {
+    if (isRemarkRecord(r)) {
       if (r.event === "ORDER_CONVERSION" || r.switch_status === "switched") {
         return { isSwitched: true };
       }
@@ -46,6 +76,48 @@ function extractConversionsFromRemarks(remarks: any): { isSwitched: boolean } {
     }
   }
   return { isSwitched: false };
+}
+
+function asHubValue(value: unknown): string | number | null {
+  if (typeof value === "string" || typeof value === "number") return value;
+  return null;
+}
+
+function readRawString(raw: Record<string, unknown>, key: string): string {
+  const value = raw[key];
+  return typeof value === "string" ? value : "";
+}
+
+function toOrderRow(order: LogisticsOrder): OrderRow {
+  const namedProduct = readRawString(order.rawOrder, "product_name");
+  const productName = namedProduct !== "" ? namedProduct : readRawString(order.rawOrder, "productName");
+  return {
+    id: order.id,
+    date: order.date,
+    customer: order.customer,
+    phone: order.phone,
+    wilaya: order.wilaya,
+    commune: order.commune,
+    deliveryType: order.deliveryType,
+    status: order.status,
+    total: order.total,
+    items: productName,
+    priceNum: order.priceNum ?? null,
+    shippingFee: order.shippingFee,
+    in_redex: order.in_redex,
+    redex_tracking_code: order.redex_tracking_code,
+    courierId: order.courierId,
+    courierName: order.courierName,
+    remarks: order.remarks,
+    conversions: [],
+    isSwitched: order.isSwitched,
+    conversionCount: order.isSwitched ? 1 : 0,
+    riskScore: 0,
+    riskLevel: "low",
+    riskDecision: "ALLOW",
+    riskReasons: [],
+    rawOrder: order.rawOrder,
+  };
 }
 
 interface CourierHubSummary {
@@ -60,11 +132,11 @@ interface CourierHubSummary {
 
 function LogisticsWorkspace() {
   const audience = useWorkspaceAudience();
-  const [orders, setOrders] = React.useState<any[]>([]);
+  const [orders, setOrders] = React.useState<LogisticsOrder[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
   const [loadError, setLoadError] = React.useState<string | null>(null);
   const [selectedWilayaCode, setSelectedWilayaCode] = React.useState<number | null>(null);
-  const [selectedOrder, setSelectedOrder] = React.useState<any | null>(null);
+  const [selectedOrder, setSelectedOrder] = React.useState<LogisticsOrder | null>(null);
   const [couriers, setCouriers] = React.useState<CourierHubSummary[]>([]);
   const [storeOriginHub, setStoreOriginHub] = React.useState<number | string>(16);
   const [selectedHubCourierId, setSelectedHubCourierId] = React.useState<string>("auto");
@@ -72,7 +144,7 @@ function LogisticsWorkspace() {
 
   // Switch Order Dialog State
   const [switchDialogOpen, setSwitchDialogOpen] = React.useState(false);
-  const [orderToSwitch, setOrderToSwitch] = React.useState<any | null>(null);
+  const [orderToSwitch, setOrderToSwitch] = React.useState<LogisticsOrder | null>(null);
 
   // Fetch orders with stable function reference and unmount protection
   const isMountedRef = React.useRef(true);
@@ -92,7 +164,7 @@ function LogisticsWorkspace() {
       const mapped = liveOrders.map(toLogisticsOrder);
       if (isMountedRef.current) {
         setOrders(mapped);
-        setSelectedOrder((previous: any) => mapped.find((order) => order.id === previous?.id) || mapped[0] || null);
+        setSelectedOrder((previous) => mapped.find((order) => order.id === previous?.id) ?? mapped[0] ?? null);
       }
     } catch (reason) {
       if (isMountedRef.current) {
@@ -123,24 +195,26 @@ function LogisticsWorkspace() {
     let active = true;
     if (audience === "member") return;
 
-    Promise.all([
+    void Promise.all([
       fetch("/api/couriers", { credentials: "same-origin", cache: "no-store" })
         .then((res) => (res.ok ? res.json() : null))
         .catch(() => null),
       fetch("/api/admin-settings", { credentials: "same-origin", cache: "no-store" })
         .then((res) => (res.ok ? res.json() : null))
         .catch(() => null),
-    ]).then(([couriersPayload, settingsPayload]) => {
-      if (!active) return;
-      if (Array.isArray(couriersPayload?.couriers)) {
-        setCouriers(couriersPayload.couriers);
-      }
-      const settingsHub =
-        settingsPayload?.settings?.store?.originHubWilayaCode ?? settingsPayload?.settings?.store?.originHub;
-      if (settingsHub !== undefined && settingsHub !== null && String(settingsHub).trim() !== "") {
-        setStoreOriginHub(settingsHub);
-      }
-    });
+    ])
+      .then(([couriersPayload, settingsPayload]) => {
+        if (!active) return;
+        if (Array.isArray(couriersPayload?.couriers)) {
+          setCouriers(couriersPayload.couriers);
+        }
+        const settingsHub =
+          settingsPayload?.settings?.store?.originHubWilayaCode ?? settingsPayload?.settings?.store?.originHub;
+        if (settingsHub !== undefined && settingsHub !== null && String(settingsHub).trim() !== "") {
+          setStoreOriginHub(settingsHub);
+        }
+      })
+      .catch(() => undefined);
 
     return () => {
       active = false;
@@ -155,8 +229,10 @@ function LogisticsWorkspace() {
     }
 
     if (selectedOrder) {
-      const orderCourierId = String(selectedOrder.courierId || selectedOrder.rawOrder?.courier_id || "").toLowerCase();
-      const orderCourierName = String(selectedOrder.courierName || selectedOrder.rawOrder?.courier_name || "").toLowerCase();
+      const orderCourierId = String(selectedOrder.courierId ?? selectedOrder.rawOrder.courier_id ?? "").toLowerCase();
+      const orderCourierName = String(
+        selectedOrder.courierName ?? selectedOrder.rawOrder.courier_name ?? "",
+      ).toLowerCase();
       const matchedCourier = couriers.find(
         (c) =>
           (orderCourierId && c.id.toLowerCase() === orderCourierId) ||
@@ -165,29 +241,73 @@ function LogisticsWorkspace() {
       const matchedCourierHub = matchedCourier?.originHub ?? matchedCourier?.config?.originHub;
       if (matchedCourierHub) return matchedCourierHub;
 
-      const orderExplicitHub = selectedOrder.originHub ?? selectedOrder.rawOrder?.origin_hub ?? selectedOrder.rawOrder?.originHub;
+      const orderExplicitHub =
+        selectedOrder.originHub ??
+        asHubValue(selectedOrder.rawOrder.origin_hub) ??
+        asHubValue(selectedOrder.rawOrder.originHub);
       if (orderExplicitHub) return orderExplicitHub;
     }
 
     const defaultCourier = couriers.find((c) => c.isDefault) ?? couriers.find((c) => c.isActive);
     const defaultCourierHub = defaultCourier?.originHub ?? defaultCourier?.config?.originHub;
-    return defaultCourierHub || storeOriginHub || 16;
+    return defaultCourierHub ?? storeOriginHub ?? 16;
   }, [selectedHubCourierId, couriers, selectedOrder, storeOriginHub]);
 
-  const activeOriginHubInfo = React.useMemo(
-    () => resolveOriginHubInfo(effectiveOriginHubRaw),
-    [effectiveOriginHubRaw],
-  );
+  const activeOriginHubInfo = React.useMemo(() => resolveOriginHubInfo(effectiveOriginHubRaw), [effectiveOriginHubRaw]);
 
-  const handleOpenSwitch = (ord: any) => {
-    setOrderToSwitch(ord);
+  const courierHubOptions = React.useMemo(() => {
+    const options = [{ value: "auto", label: "المركز التلقائي (حسب شركة التوصيل)" }];
+    if (couriers.length === 0) return options;
+    return [
+      ...options,
+      ...couriers.map((c) => {
+        const hub = resolveOriginHubInfo(c.originHub ?? c.config?.originHub ?? storeOriginHub);
+        return {
+          value: c.id,
+          label: `${c.nameAr ?? c.name} — ${hub.name_ar} (${String(hub.code).padStart(2, "0")})`,
+        };
+      }),
+    ];
+  }, [couriers, storeOriginHub]);
+
+  const selectLogisticsOrder = (orderId: string) => {
+    const full = orders.find((order) => order.id === orderId);
+    if (full) setSelectedOrder(full);
+  };
+
+  const handleOpenSwitch = (ord: { id: string }) => {
+    const full = orders.find((order) => order.id === ord.id) ?? selectedOrder;
+    if (!full) return;
+    setOrderToSwitch(full);
     setSwitchDialogOpen(true);
   };
 
-  const handleOrderSwitched = (updatedOrder: any) => {
-    setOrders((prev) => prev.map((o) => (o.id === updatedOrder.id ? { ...o, ...updatedOrder, isSwitched: true } : o)));
+  const handleOrderSwitched = (updatedOrder: OrderRow) => {
+    setOrders((prev) =>
+      prev.map((order) =>
+        order.id === updatedOrder.id
+          ? {
+              ...order,
+              status: updatedOrder.status,
+              wilaya: updatedOrder.wilaya,
+              commune: updatedOrder.commune,
+              deliveryType: updatedOrder.deliveryType,
+              isSwitched: true,
+              remarks: Array.isArray(updatedOrder.remarks) ? updatedOrder.remarks : order.remarks,
+            }
+          : order,
+      ),
+    );
     if (selectedOrder && selectedOrder.id === updatedOrder.id) {
-      setSelectedOrder({ ...selectedOrder, ...updatedOrder, isSwitched: true });
+      setSelectedOrder({
+        ...selectedOrder,
+        status: updatedOrder.status,
+        wilaya: updatedOrder.wilaya,
+        commune: updatedOrder.commune,
+        deliveryType: updatedOrder.deliveryType,
+        isSwitched: true,
+        remarks: Array.isArray(updatedOrder.remarks) ? updatedOrder.remarks : selectedOrder.remarks,
+      });
     }
     void fetchOrders();
   };
@@ -206,55 +326,50 @@ function LogisticsWorkspace() {
 
   return (
     <div className="flex flex-col gap-6" dir="rtl">
-      {/* Header */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between border-b pb-4">
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-foreground flex items-center gap-2.5">
-              <Forklift className="size-6 text-primary" />
-              <span>اللوجستيك</span>
-            </h1>
-          </div>
-          <p className="text-muted-foreground text-xs sm:text-sm">
-            نظام لوجستي متكامل لإدارة وجهات الشحن، وحساب المسافات الجغرافية، وتتبع بوليصات التوصيل عبر 69 ولاية.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="outline" className="h-8 gap-1.5 px-2.5 text-xs font-medium">
-            <MapPin className="size-3.5 text-amber-600" />
-            <span>مركز الانطلاق: {activeOriginHubInfo.label}</span>
-          </Badge>
-          {couriers.length > 0 && (
-            <select
-              aria-label="اختيار مركز انطلاق شركة التوصيل"
-              value={selectedHubCourierId}
-              onChange={(e) => setSelectedHubCourierId(e.target.value)}
-              className="h-8 rounded-md border border-input bg-background px-2.5 text-xs font-medium"
-            >
-              <option value="auto">المركز التلقائي (حسب شركة التوصيل)</option>
-              {couriers.map((c) => {
-                const hub = resolveOriginHubInfo(c.originHub ?? c.config?.originHub ?? storeOriginHub);
-                return (
-                  <option key={c.id} value={c.id}>
-                    {c.nameAr || c.name} — {hub.name_ar} ({String(hub.code).padStart(2, "0")})
-                  </option>
-                );
-              })}
-            </select>
-          )}
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={fetchOrders}
-            disabled={isLoading}
-            className="h-8 gap-1.5 text-xs font-semibold"
-          >
-            <RefreshCw className={`size-3.5 ${isLoading ? "animate-spin" : ""}`} />
-            <span>تحديث الشحنات</span>
-          </Button>
-        </div>
-      </div>
+      <OperationalPageHeader
+        title="الشحن والولايات"
+        subtitle="توزيع الشحنات عبر 69 ولاية، اختيار مركز الانطلاق، وتتبع بوليصات التوصيل."
+        meta={
+          <ReuiBadge variant="outline" size="lg" className="max-w-full gap-1 overflow-hidden">
+            <MapPin className="size-3 shrink-0 text-primary" />
+            <span className="truncate">مركز الانطلاق: {activeOriginHubInfo.label}</span>
+          </ReuiBadge>
+        }
+        actions={
+          <>
+            {couriers.length > 0 ? (
+              <Select
+                items={courierHubOptions}
+                value={selectedHubCourierId}
+                onValueChange={(value) => {
+                  if (value) setSelectedHubCourierId(value);
+                }}
+              >
+                <SelectTrigger
+                  size="sm"
+                  aria-label="اختيار مركز انطلاق شركة التوصيل"
+                  className="w-full text-xs sm:w-60"
+                >
+                  <SelectValue placeholder="المركز التلقائي" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {courierHubOptions.map((option) => (
+                      <SelectItem key={option.value} value={option.value} className="text-xs">
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            ) : null}
+            <Button size="sm" variant="outline" onClick={fetchOrders} disabled={isLoading} className="gap-1.5">
+              <RefreshCw className={`size-3.5 ${isLoading ? "animate-spin" : ""}`} />
+              <span>تحديث الشحنات</span>
+            </Button>
+          </>
+        }
+      />
 
       {loadError && (
         <Alert variant="destructive">
@@ -270,10 +385,23 @@ function LogisticsWorkspace() {
       )}
 
       {/* 1. Delivery Statistics Cards (Section 3.1) */}
-      <DeliveryStatsStrip orders={orders} />
+      {isLoading && orders.length === 0 && !loadError ? (
+        <div
+          className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 xl:grid-cols-6"
+          role="status"
+          aria-busy="true"
+          aria-label="جارٍ تحميل إحصائيات الشحن"
+        >
+          {[1, 2, 3, 4, 5, 6].map((slot) => (
+            <Skeleton key={`stat-skeleton-${slot}`} className="h-24 w-full rounded-xl" />
+          ))}
+        </div>
+      ) : (
+        <DeliveryStatsStrip orders={orders} />
+      )}
 
       {/* 2. Interactive Map & Selected Shipment Details (Section 3.2 & 3.3) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         {/* Algeria Map (8 columns on lg) */}
         <div className="min-w-0 lg:col-span-8">
           <AlgeriaMap
@@ -281,13 +409,13 @@ function LogisticsWorkspace() {
             selectedWilayaCode={selectedWilayaCode}
             onSelectWilaya={handleSelectWilaya}
             selectedOrder={selectedOrder}
-            onSelectOrder={(order) => setSelectedOrder(order)}
+            onSelectOrder={(order) => selectLogisticsOrder(order.id)}
             originHub={activeOriginHubInfo.code}
           />
         </div>
 
         {/* Selected Shipment & Route Details (4 columns on lg) */}
-        <div className="min-w-0 lg:col-span-4 h-full lg:min-h-[520px]">
+        <div className="h-full min-w-0 lg:col-span-4 lg:min-h-[520px]">
           <ShipmentDetailsCard
             order={selectedOrder}
             onClose={() => setSelectedOrder(null)}
@@ -300,8 +428,8 @@ function LogisticsWorkspace() {
       <div ref={shipmentsTableRef} id="shipments-table" className="scroll-mt-4">
         <ShipmentsTable
           orders={orders}
-          selectedOrderId={selectedOrder?.id || null}
-          onSelectOrder={(ord) => setSelectedOrder(ord)}
+          selectedOrderId={selectedOrder?.id ?? null}
+          onSelectOrder={(ord) => selectLogisticsOrder(ord.id)}
           selectedWilayaCode={selectedWilayaCode}
           onSelectWilaya={handleSelectWilaya}
         />
@@ -315,11 +443,11 @@ function LogisticsWorkspace() {
       {/* Switch Order Dialog */}
       {orderToSwitch && (
         <OrderSwitchDialog
-          order={orderToSwitch}
+          order={toOrderRow(orderToSwitch)}
           open={switchDialogOpen}
           onOpenChange={setSwitchDialogOpen}
           onOrderSwitched={handleOrderSwitched}
-          allOrders={orders}
+          allOrders={orders.map(toOrderRow)}
         />
       )}
     </div>
@@ -334,7 +462,7 @@ export function Logistics({ workspace = "admin" }: { workspace?: WorkspaceAudien
   );
 }
 
-function toLogisticsOrder(order: OrvaOrder) {
+function toLogisticsOrder(order: OrvaOrder): LogisticsOrder {
   const { isSwitched } = extractConversionsFromRemarks(order.remarks);
   return {
     id: order.id,
@@ -349,12 +477,12 @@ function toLogisticsOrder(order: OrvaOrder) {
     shippingFee: formatDzd(order.shippingDzd),
     priceNum: order.priceDzd ?? undefined,
     in_redex: order.inRedex,
-    redex_tracking_code: order.redexTrackingCode,
+    redex_tracking_code: order.redexTrackingCode ?? undefined,
     remarks: order.remarks,
     isSwitched,
     courierId: order.courierId ?? null,
     courierName: order.courierName ?? null,
-    originHub: (order.raw?.origin_hub as string | undefined) ?? (order.raw?.originHub as string | undefined) ?? null,
+    originHub: asHubValue(order.raw.origin_hub) ?? asHubValue(order.raw.originHub),
     rawOrder: order.raw,
   };
 }

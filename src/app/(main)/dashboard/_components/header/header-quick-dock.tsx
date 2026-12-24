@@ -143,34 +143,52 @@ export function HeaderQuickDock() {
 
     return [
       {
+        id: "whatsapp",
+        title: "بوابة واتساب",
+        subtitle: "روابط wa.me المجانية وWhatsApp Cloud API",
+        icon: MessageSquare,
+        tone: "success",
+        state: snapshot ? (snapshot?.whatsappSettings?.enabled ? "connected" : "not_configured") : "not_configured",
+        href: "/dashboard/gateways?gw=whatsapp",
+      },
+      {
+        id: "telegram",
+        title: "بوابة تيليجرام",
+        subtitle: "إشعارات الطلبيات اللحظية للبوت الإداري",
+        icon: MessageSquare,
+        tone: "info",
+        state: snapshot ? (snapshot?.telegram?.isConfigured ? "connected" : "not_configured") : "not_configured",
+        href: "/dashboard/gateways?gw=telegram",
+      },
+      {
+        id: "meta",
+        title: "بوابة Meta (Pixel & Ads)",
+        subtitle: "Pixel وConversions API وسجل الإرسال والحملات",
+        icon: BarChart3,
+        tone: "info",
+        state: snapshot ? (snapshot?.metaPixel?.isConfigured ? "connected" : "not_configured") : "not_configured",
+        href: "/dashboard/gateways?gw=meta",
+      },
+      {
+        id: "tiktok",
+        title: "بوابة TikTok",
+        subtitle: "TikTok Pixel وأحداث الحملات والليدز",
+        icon: BarChart3,
+        tone: "warning",
+        state: snapshot ? (snapshot?.tiktokPixel?.isConfigured ? "connected" : "not_configured") : "not_configured",
+        href: "/dashboard/gateways?gw=tiktok",
+      },
+      {
         id: "delivery",
         title: "بوابة الشحن",
         subtitle: "Yalidine وZR Express وRedex لـ 69 ولاية",
         icon: Truck,
         tone: "primary",
         state: snapshot ? (deliveryReady ? "connected" : "not_configured") : "not_configured",
-        href: "/dashboard/settings?tab=gateways&gw=delivery",
+        href: "/dashboard/gateways?gw=delivery",
       },
       {
-        id: "analytics",
-        title: "بوابة الإعلانات والبكسل",
-        subtitle: "Meta CAPI وTikTok Pixel وGA4 / GTM",
-        icon: BarChart3,
-        tone: "info",
-        state: snapshot ? (adsReady ? "connected" : "not_configured") : "not_configured",
-        href: "/dashboard/settings?tab=gateways&gw=analytics",
-      },
-      {
-        id: "notifications",
-        title: "بوابة التواصل والفريق",
-        subtitle: "تيليجرام، واتساب، وعروض بعد الشراء",
-        icon: MessageSquare,
-        tone: "success",
-        state: snapshot ? (messagingReady ? "connected" : "not_configured") : "not_configured",
-        href: "/dashboard/settings?tab=gateways&gw=notifications",
-      },
-      {
-        id: "gemini",
+        id: "ai",
         title: "بوابة الذكاء الاصطناعي",
         subtitle: "وكيل التأكيد، استوديو الصور، ومصمم الهبوط",
         icon: Bot,
@@ -182,7 +200,7 @@ export function HeaderQuickDock() {
               : "connected"
             : "not_configured"
           : "not_configured",
-        href: "/dashboard/settings?tab=gateways&gw=gemini",
+        href: "/dashboard/gateways?gw=ai",
       },
       {
         id: "apps",
@@ -191,7 +209,7 @@ export function HeaderQuickDock() {
         icon: Webhook,
         tone: "primary",
         state: snapshot ? (appsReady ? "connected" : "not_configured") : "not_configured",
-        href: "/dashboard/settings?tab=gateways&gw=apps",
+        href: "/dashboard/gateways?gw=apps",
       },
     ];
   }, [snapshot]);
@@ -262,7 +280,7 @@ export function HeaderQuickDock() {
           <>
             <Button
               nativeButton={false}
-              render={<Link href="/dashboard/settings?tab=gateways" />}
+              render={<Link href="/dashboard/gateways" />}
               size="sm"
               onClick={() => setGatewaysOpen(false)}
               className="gap-1.5"
@@ -331,7 +349,7 @@ export function HeaderQuickDock() {
           <>
             <Button
               nativeButton={false}
-              render={<Link href="/dashboard/settings?tab=spree" />}
+              render={<Link href="/dashboard/settings?tab=theme" />}
               size="sm"
               onClick={() => setSpreeOpen(false)}
               className="gap-1.5"

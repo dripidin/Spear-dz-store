@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 
 import { confirmAction } from "@/components/confirm-action-host";
+import { Badge as ReuiBadge } from "@/components/reui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -1162,17 +1163,17 @@ export function RecentOrders() {
     <Card id="orders" className="xl:col-span-12 shadow-xs border-border/80">
       <CardHeader className="pb-3" dir="rtl">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <CardTitle className="text-xl font-bold flex items-center gap-2">
-              <Package className="size-5 text-primary" />
+          <div className="min-w-0">
+            <CardTitle className="flex items-center gap-2 text-lg font-semibold tracking-tight">
+              <Package className="size-4 text-primary" />
               <span>إدارة الطلبيات (Orders Management)</span>
             </CardTitle>
-            <CardDescription className="text-xs text-muted-foreground mt-0.5">
+            <CardDescription className="mt-0.5 text-xs text-muted-foreground">
               عرض تفاصيل الطلبيات، ومتابعة الحالات التشغيلية، والتحكم بالحالات الجماعية والتصدير إلى Excel (CSV).
             </CardDescription>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center justify-start gap-2 lg:justify-end">
             {/* New Order Sound Notification Toggle */}
             <Button
               type="button"
@@ -1234,7 +1235,7 @@ export function RecentOrders() {
         </div>
 
         {loadError && (
-          <Alert variant="destructive" dir="ltr">
+          <Alert variant="destructive">
             <AlertCircle aria-hidden="true" />
             <AlertTitle>تعذر تحميل الطلبيات</AlertTitle>
             <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
@@ -1286,24 +1287,23 @@ export function RecentOrders() {
                                     ? "المخاطر (Risk)"
                                     : "المحوّلة فقط"}
                 </span>
-                <span
-                  className={`text-[10px] tabular-nums px-1.5 py-0.5 rounded-full ${
-                    isActive
-                      ? "bg-primary-foreground/20 text-primary-foreground"
-                      : "bg-background text-muted-foreground"
-                  }`}
+                <ReuiBadge
+                  variant={isActive ? "invert-light" : "outline"}
+                  size="xs"
+                  radius="full"
+                  className="font-mono tabular-nums"
                 >
                   {count}
-                </span>
+                </ReuiBadge>
               </button>
             );
           })}
         </div>
 
         {/* Multi-Criteria Search & Dropdown Filters Bar */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-2 pt-3">
+        <div className="grid grid-cols-1 gap-2 pt-3 sm:grid-cols-2 lg:grid-cols-5">
           {/* 1. Text Search Input */}
-          <div className="relative">
+          <div className="relative min-w-0">
             <Search className="absolute start-2.5 top-2.5 size-3.5 text-muted-foreground" />
             <Input
               type="text"
@@ -1313,12 +1313,12 @@ export function RecentOrders() {
                 setSearchQuery(e.target.value);
                 table.setPageIndex(0);
               }}
-              className="ps-8 h-8 text-xs bg-background"
+              className="h-8 bg-background ps-8 text-xs"
             />
           </div>
 
           {/* 2. Wilaya Filter Dropdown */}
-          <div>
+          <div className="min-w-0">
             <Select
               value={selectedWilayaFilter}
               onValueChange={(val) => {
@@ -1327,9 +1327,9 @@ export function RecentOrders() {
                 table.setPageIndex(0);
               }}
             >
-              <SelectTrigger className="h-8 text-xs bg-background">
-                <div className="flex items-center gap-1.5 truncate">
-                  <MapPin className="size-3 text-muted-foreground shrink-0" />
+              <SelectTrigger className="h-8 w-full bg-background text-xs">
+                <div className="flex min-w-0 items-center gap-1.5 truncate">
+                  <MapPin className="size-3 shrink-0 text-muted-foreground" />
                   <SelectValue placeholder="الولاية (جميع الولايات)" />
                 </div>
               </SelectTrigger>
@@ -1347,7 +1347,7 @@ export function RecentOrders() {
           </div>
 
           {/* 3. Date Range Filter Dropdown */}
-          <div>
+          <div className="min-w-0">
             <Select
               value={selectedDateFilter}
               onValueChange={(val) => {
@@ -1356,9 +1356,9 @@ export function RecentOrders() {
                 table.setPageIndex(0);
               }}
             >
-              <SelectTrigger className="h-8 text-xs bg-background">
-                <div className="flex items-center gap-1.5 truncate">
-                  <Calendar className="size-3 text-muted-foreground shrink-0" />
+              <SelectTrigger className="h-8 w-full bg-background text-xs">
+                <div className="flex min-w-0 items-center gap-1.5 truncate">
+                  <Calendar className="size-3 shrink-0 text-muted-foreground" />
                   <SelectValue placeholder="الفترة الزمنية..." />
                 </div>
               </SelectTrigger>
@@ -1380,7 +1380,7 @@ export function RecentOrders() {
           </div>
 
           {/* 4. 4-Bar Strength Filter Dropdown */}
-          <div>
+          <div className="min-w-0">
             <Select
               value={selectedStrengthFilter}
               onValueChange={(val) => {
@@ -1389,9 +1389,9 @@ export function RecentOrders() {
                 table.setPageIndex(0);
               }}
             >
-              <SelectTrigger className="h-8 text-xs bg-background">
-                <div className="flex items-center gap-1.5 truncate">
-                  <Filter className="size-3 text-muted-foreground shrink-0" />
+              <SelectTrigger className="h-8 w-full bg-background text-xs">
+                <div className="flex min-w-0 items-center gap-1.5 truncate">
+                  <Filter className="size-3 shrink-0 text-muted-foreground" />
                   <SelectValue placeholder="قوة الطلبية (4 Bars)" />
                 </div>
               </SelectTrigger>
@@ -1440,8 +1440,8 @@ export function RecentOrders() {
 
         {/* Bulk Actions Floating/Sticky Bar */}
         {selectedCount > 0 && (
-          <div className="rounded-xl border border-primary/40 bg-primary/10 p-2.5 mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-2">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/40 bg-primary/10 p-2.5 text-xs">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <Badge variant="outline" className="bg-primary text-primary-foreground font-bold">
                 تم تحديد {selectedCount} طلبية
               </Badge>
@@ -1471,7 +1471,7 @@ export function RecentOrders() {
                   if (typeof val === "string") void handleBulkStatusChange(val);
                 }}
               >
-                <SelectTrigger className="h-7 text-xs bg-background font-semibold w-40">
+                <SelectTrigger className="h-7 w-full bg-background font-semibold text-xs sm:w-40">
                   <SelectValue placeholder="تغيير الحالة المجمّعة..." />
                 </SelectTrigger>
                 <SelectContent>
