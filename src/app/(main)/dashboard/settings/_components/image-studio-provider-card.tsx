@@ -4,18 +4,31 @@ import * as React from "react";
 
 import { Camera, CheckCircle2, Cloud, Loader2, Save, Sparkles, Trash2 } from "lucide-react";
 
+import { Badge as ReuiBadge } from "@/components/reui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import {
   CLOUDFLARE_IMAGE_MODELS,
   type ImageStudioProviderConfig,
   type ImageStudioProviderId,
 } from "@/lib/ai/image-studio-config";
+
+const ACTIVE_PROVIDER_OPTIONS: Array<{ value: ImageStudioProviderId; label: string }> = [
+  { value: "auto", label: "تلقائي ذكي (Cloudflare المجاني أولاً ← ثم OpenAI-Compatible ← ثم Gemini)" },
+  { value: "cloudflare", label: "Cloudflare Workers AI فقط" },
+  { value: "openai_compatible", label: "مزوّد OpenAI-Compatible الرسمي فقط" },
+  { value: "gemini", label: "Google Gemini Images فقط (يتطلب خطة مدفوعة Tier-1)" },
+];
+
+const CLOUDFLARE_MODEL_OPTIONS = CLOUDFLARE_IMAGE_MODELS.map((m) => ({
+  value: m.id,
+  label: `${m.id} — ${m.labelAr}`,
+}));
 
 interface ImageStudioProviderCardProps {
   value: ImageStudioProviderConfig;
@@ -70,13 +83,13 @@ export function ImageStudioProviderCard({
               يومياً مجاناً) أو اربط أي مزوّد رسمي متوافق مع OpenAI Images API.
             </CardDescription>
           </div>
-          <Badge variant={draft.cloudflare.hasApiToken ? "default" : "secondary"} className="text-[11px]">
+          <ReuiBadge variant={draft.cloudflare.hasApiToken ? "success-light" : "outline"} size="xs">
             {draft.cloudflare.enabled && draft.cloudflare.hasApiToken
               ? "Cloudflare جاهز"
               : draft.openaiCompatible.enabled && draft.openaiCompatible.hasApiKey
                 ? "OpenAI-Compatible جاهز"
                 : "ينتظر الضبط"}
-          </Badge>
+          </ReuiBadge>
         </div>
       </CardHeader>
 
@@ -94,17 +107,26 @@ export function ImageStudioProviderCard({
           <Label htmlFor="img-studio-active-provider" className="font-bold">
             أولوية اختيار المزوّد عند التوليد:
           </Label>
-          <select
-            id="img-studio-active-provider"
+          <Select
+            items={ACTIVE_PROVIDER_OPTIONS}
             value={draft.activeProvider}
-            onChange={(e) => setDraft((prev) => ({ ...prev, activeProvider: e.target.value as ImageStudioProviderId }))}
-            className="h-9 w-full rounded-lg border bg-background px-3 text-xs font-semibold"
+            onValueChange={(value) => {
+              if (value) setDraft((prev) => ({ ...prev, activeProvider: value as ImageStudioProviderId }));
+            }}
           >
-            <option value="auto">تلقائي ذكي (Cloudflare المجاني أولاً ← ثم OpenAI-Compatible ← ثم Gemini)</option>
-            <option value="cloudflare">Cloudflare Workers AI فقط</option>
-            <option value="openai_compatible">مزوّد OpenAI-Compatible الرسمي فقط</option>
-            <option value="gemini">Google Gemini Images فقط (يتطلب خطة مدفوعة Tier-1)</option>
-          </select>
+            <SelectTrigger id="img-studio-active-provider" className="h-9 w-full text-xs font-semibold">
+              <SelectValue placeholder="اختر المزوّد النشط" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {ACTIVE_PROVIDER_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value} className="text-xs">
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
         </div>
 
         {/* Cloudflare Workers AI Section */}
@@ -142,21 +164,26 @@ export function ImageStudioProviderCard({
 
             <div className="space-y-1">
               <Label htmlFor="cf-model-select">نموذج توليد/تعديل الصور</Label>
-              <select
-                id="cf-model-select"
+              <Select
+                items={CLOUDFLARE_MODEL_OPTIONS}
                 value={draft.cloudflare.model}
-                onChange={(e) =>
-                  setDraft((prev) => ({ ...prev, cloudflare: { ...prev.cloudflare, model: e.target.value } }))
-                }
-                className="h-8 w-full rounded-md border bg-background px-2 font-mono text-xs"
-                dir="ltr"
+                onValueChange={(value) => {
+                  if (value) setDraft((prev) => ({ ...prev, cloudflare: { ...prev.cloudflare, model: value } }));
+                }}
               >
-                {CLOUDFLARE_IMAGE_MODELS.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.id} — {m.labelAr}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger id="cf-model-select" className="h-8 w-full font-mono text-xs" dir="ltr">
+                  <SelectValue placeholder="اختر نموذج Cloudflare" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {CLOUDFLARE_MODEL_OPTIONS.map((option) => (
+                      <SelectItem key={option.value} value={option.value} className="font-mono text-xs" dir="ltr">
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
             </div>
           </div>
 
@@ -293,13 +320,13 @@ export function ImageStudioProviderCard({
         </div>
       </CardContent>
 
-      <CardFooter className="border-t pt-3">
+      <CardFooter className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 rounded-b-xl border-t bg-card/95 px-4 py-2.5 backdrop-blur">
         <Button
           type="button"
           size="sm"
           onClick={() => void handleSubmit()}
           disabled={saving}
-          className="gap-1.5 text-xs font-bold"
+          className="gap-1.5 text-xs font-semibold"
         >
           {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
           <span>حفظ إعدادات مزوّدي استوديو الصور</span>

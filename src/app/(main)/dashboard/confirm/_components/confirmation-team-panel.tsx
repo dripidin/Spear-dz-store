@@ -26,7 +26,6 @@ import { Badge as ReuiBadge } from "@/components/reui/badge";
 import { Frame, FramePanel } from "@/components/reui/frame";
 import { TeamAdminBlockChat } from "@/components/team/team-admin-chat";
 import type { TeamChatMessageItem } from "@/components/team/team-chat-thread";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -422,9 +421,9 @@ export function ConfirmationTeamPanel() {
           <TabsTrigger value="team" className="shrink-0 gap-1.5 px-4 font-semibold text-xs">
             <Users className="size-3.5" />
             <span>الفريق والمؤشرات</span>
-            <Badge variant="secondary" className="font-mono text-[10px]">
+            <ReuiBadge variant="secondary" size="xs" className="font-mono">
               {members.length}
-            </Badge>
+            </ReuiBadge>
           </TabsTrigger>
           <TabsTrigger value="reports" className="shrink-0 gap-1.5 px-4 font-semibold text-xs">
             <BarChart3 className="size-3.5" />
@@ -438,13 +437,13 @@ export function ConfirmationTeamPanel() {
             <MessageSquare className="size-3.5" />
             <span>المحادثات المباشرة</span>
             {chatUnread.count > 0 ? (
-              <Badge variant="destructive" className="font-mono text-[10px]">
+              <ReuiBadge variant="destructive" size="xs" className="font-mono">
                 {chatUnread.count > 99 ? "99+" : chatUnread.count}
-              </Badge>
+              </ReuiBadge>
             ) : (
-              <Badge variant="secondary" className="font-mono text-[10px]">
+              <ReuiBadge variant="secondary" size="xs" className="font-mono">
                 {messages.length}
-              </Badge>
+              </ReuiBadge>
             )}
           </TabsTrigger>
         </TabsList>
@@ -627,9 +626,9 @@ export function ConfirmationTeamPanel() {
                                   checked={isActive}
                                   onCheckedChange={(checked) => void handleToggleMemberActive(row.memberId, checked)}
                                 />
-                                <Badge variant={isActive ? "secondary" : "outline"} className="text-[10px]">
+                                <ReuiBadge variant={isActive ? "success-light" : "outline"} size="xs">
                                   {isActive ? "نشط" : "موقوف"}
-                                </Badge>
+                                </ReuiBadge>
                               </div>
                             </td>
                             <td className="p-3 text-center font-mono font-semibold tabular-nums">{row.revealed}</td>
@@ -643,9 +642,9 @@ export function ConfirmationTeamPanel() {
                               {row.noAnswer}
                             </td>
                             <td className="p-3 text-center">
-                              <Badge variant="outline" className="font-mono text-[11px] tabular-nums">
+                              <ReuiBadge variant="outline" size="sm" className="font-mono tabular-nums">
                                 {row.confirmationRate}%
-                              </Badge>
+                              </ReuiBadge>
                             </td>
                             <td className="p-3 text-center">
                               <div className="inline-flex items-center gap-1">
@@ -701,9 +700,9 @@ export function ConfirmationTeamPanel() {
                                   <MessageSquare className="size-3" />
                                   <span>مراسلة</span>
                                   {(chatUnread.byMember[row.memberId] || 0) > 0 ? (
-                                    <Badge variant="destructive" className="font-mono text-[10px]">
+                                    <ReuiBadge variant="destructive" size="xs" className="font-mono">
                                       {chatUnread.byMember[row.memberId]}
-                                    </Badge>
+                                    </ReuiBadge>
                                   ) : null}
                                 </Button>
                                 <Button
@@ -798,9 +797,9 @@ export function ConfirmationTeamPanel() {
                 </div>
                 <div className="min-w-0">
                   <span className="text-muted-foreground">الحالة: </span>
-                  <Badge variant="outline" className="text-[11px]">
+                  <ReuiBadge variant="outline" size="sm">
                     {inspectedOrder.carrierStatusAr || inspectedOrder.status}
-                  </Badge>
+                  </ReuiBadge>
                 </div>
                 <div className="flex min-w-0 items-center gap-1">
                   <MapPin className="size-3.5 shrink-0 text-primary" />

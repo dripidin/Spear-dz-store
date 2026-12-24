@@ -34,6 +34,7 @@ import {
   XCircle,
 } from "lucide-react";
 
+import { Badge as ReuiBadge } from "@/components/reui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -166,39 +167,33 @@ function ConnectionStatusBadge({ summary }: { summary: TikTokConnectionBadgeSumm
   switch (summary.state) {
     case "connected":
       return (
-        <Badge className="gap-1 bg-emerald-600 font-bold text-[11px] text-white hover:bg-emerald-700">
+        <ReuiBadge variant="success" size="sm" className="gap-1 font-semibold">
           <CheckCircle2 className="size-3" />
           <span>{summary.labelAr}</span>
-        </Badge>
+        </ReuiBadge>
       );
     case "misconfigured":
     case "token_expired":
     case "revoked":
     case "error":
       return (
-        <Badge variant="destructive" className="gap-1 font-bold text-[11px]">
+        <ReuiBadge variant="destructive" size="sm" className="gap-1 font-semibold">
           <ShieldAlert className="size-3" />
           <span>{summary.labelAr}</span>
-        </Badge>
+        </ReuiBadge>
       );
     case "not_connected":
       return (
-        <Badge
-          variant="outline"
-          className="gap-1 border-blue-400 bg-blue-50 font-bold text-[11px] text-blue-700 dark:bg-blue-950/40 dark:text-blue-300"
-        >
+        <ReuiBadge variant="info-light" size="sm" className="gap-1 font-semibold">
           <ShieldCheck className="size-3" />
           <span>{summary.labelAr}</span>
-        </Badge>
+        </ReuiBadge>
       );
     default:
       return (
-        <Badge
-          variant="outline"
-          className="border-slate-300 bg-slate-50 font-bold text-[11px] text-slate-600 dark:bg-slate-900 dark:text-slate-400"
-        >
+        <ReuiBadge variant="outline" size="sm" className="font-semibold">
           <span>{summary.labelAr}</span>
-        </Badge>
+        </ReuiBadge>
       );
   }
 }
@@ -207,37 +202,34 @@ function FormStatusBadge({ status }: { status: PublicTikTokForm["status"] }) {
   switch (status) {
     case "ACTIVE":
       return (
-        <Badge className="border border-emerald-500/30 bg-emerald-600/15 font-bold text-[10px] text-emerald-700 dark:text-emerald-300">
+        <ReuiBadge variant="success-light" size="xs">
           نشط (ACTIVE)
-        </Badge>
+        </ReuiBadge>
       );
     case "PAUSED":
       return (
-        <Badge
-          variant="outline"
-          className="border-amber-400 bg-amber-50 font-bold text-[10px] text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
-        >
+        <ReuiBadge variant="warning-light" size="xs">
           متوقف (PAUSED)
-        </Badge>
+        </ReuiBadge>
       );
     case "ARCHIVED":
       return (
-        <Badge variant="secondary" className="font-bold text-[10px]">
+        <ReuiBadge variant="secondary" size="xs">
           مؤرشف (ARCHIVED)
-        </Badge>
+        </ReuiBadge>
       );
     case "DELETED":
       return (
-        <Badge variant="destructive" className="gap-1 font-bold text-[10px]">
+        <ReuiBadge variant="destructive-light" size="xs" className="gap-1">
           <XCircle className="size-3" />
           <span>محذوف من TikTok (DELETED)</span>
-        </Badge>
+        </ReuiBadge>
       );
     default:
       return (
-        <Badge variant="outline" className="text-[10px]">
+        <ReuiBadge variant="outline" size="xs">
           {status}
-        </Badge>
+        </ReuiBadge>
       );
   }
 }
@@ -250,34 +242,31 @@ function TriggerSourceBadge({ source }: { source: TikTokSyncLogItem["triggerSour
     reconciliation: "مزامنة تاريخية",
   };
   return (
-    <Badge variant="outline" className="font-medium text-[10px]">
+    <ReuiBadge variant="outline" size="xs">
       {labels[source] || source}
-    </Badge>
+    </ReuiBadge>
   );
 }
 
 function SyncRunStatusBadge({ status }: { status: TikTokSyncLogItem["status"] }) {
   if (status === "success") {
     return (
-      <Badge className="border border-emerald-500/30 bg-emerald-600/15 font-bold text-[10px] text-emerald-700 dark:text-emerald-300">
+      <ReuiBadge variant="success-light" size="xs">
         ناجح
-      </Badge>
+      </ReuiBadge>
     );
   }
   if (status === "partial") {
     return (
-      <Badge
-        variant="outline"
-        className="border-amber-400 bg-amber-50 font-bold text-[10px] text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
-      >
+      <ReuiBadge variant="warning-light" size="xs">
         جزئي
-      </Badge>
+      </ReuiBadge>
     );
   }
   return (
-    <Badge variant="destructive" className="font-bold text-[10px]">
+    <ReuiBadge variant="destructive" size="xs">
       فشل
-    </Badge>
+    </ReuiBadge>
   );
 }
 
@@ -823,7 +812,7 @@ export function TikTokLeadsIntegrationCard({
     if (nextEnabled && !guard.canEnable) {
       setFormsFeedback({
         type: "warning",
-        message: guard.reasonAr || "لا يمكن تفعيل المزامنة لهذا النموذج.",
+        message: guard.reasonAr?.trim() ? guard.reasonAr : "لا يمكن تفعيل المزامنة لهذا النموذج.",
       });
       return;
     }
@@ -1053,17 +1042,14 @@ export function TikTokLeadsIntegrationCard({
       <Card>
         <CardHeader className="pb-3">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <CardTitle className="font-bold text-base">إدارة اتصال TikTok Ads</CardTitle>
+                <CardTitle className="font-semibold text-base tracking-tight">إدارة اتصال TikTok Ads</CardTitle>
                 <ConnectionStatusBadge summary={connectionSummary} />
                 {readiness?.sandboxMode && (
-                  <Badge
-                    variant="outline"
-                    className="border-amber-400 bg-amber-50 font-bold text-[10px] text-amber-700 dark:bg-amber-950/30 dark:text-amber-300"
-                  >
+                  <ReuiBadge variant="warning-light" size="xs">
                     وضع Sandbox التجريبي
-                  </Badge>
+                  </ReuiBadge>
                 )}
               </div>
               <CardDescription className="text-xs">
@@ -1076,7 +1062,7 @@ export function TikTokLeadsIntegrationCard({
               size="sm"
               onClick={() => void loadDashboardData()}
               disabled={loading || isAnyActionBusy}
-              className="h-8 gap-1.5 text-xs"
+              className="h-8 shrink-0 gap-1.5 text-xs"
             >
               <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
               <span>تحديث البيانات</span>
@@ -1708,8 +1694,9 @@ export function TikTokLeadsIntegrationCard({
                       <div className="flex items-center gap-2 rounded-lg border border-amber-400/50 bg-amber-50/70 px-3 py-2 text-[11px] text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
                         <AlertTriangle className="size-3.5 shrink-0" />
                         <span>
-                          {syncGuard.reasonAr ||
-                            "هذا النموذج غير مربوط بمنتج من كتالوج SPEAR DZ. العملاء الواردون سيُحفظون بحالة unmapped_form دون إنشاء طلب حتى يتم الربط."}
+                          {syncGuard.reasonAr?.trim()
+                            ? syncGuard.reasonAr
+                            : "هذا النموذج غير مربوط بمنتج من كتالوج SPEAR DZ. العملاء الواردون سيُحفظون بحالة unmapped_form دون إنشاء طلب حتى يتم الربط."}
                         </span>
                       </div>
                     )}

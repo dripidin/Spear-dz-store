@@ -169,7 +169,7 @@ export function GatewaysMatrixHub({
                   <FeatureIconTile icon={selected.icon} tone={selected.tone} size="default" />
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="font-bold text-base text-foreground">{selected.title}</h2>
+                      <h2 className="font-semibold text-base tracking-tight text-foreground">{selected.title}</h2>
                       <GatewayStatusBadge state={selected.state} label={selected.statusLabel} />
                       {selected.metaLabel ? (
                         <ReuiBadge variant="outline" size="xs">

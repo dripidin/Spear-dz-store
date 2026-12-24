@@ -704,9 +704,13 @@ export function WhatsAppGatewayPanel({
           </Alert>
         )}
 
-        <div className="flex justify-end pt-2">
+        <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card/95 p-2.5 shadow-sm backdrop-blur">
+          <span className="min-w-0 truncate text-muted-foreground text-xs">
+            تُحفظ الإعدادات ومفاتيح الربط بشكل مشفّر على الخادم.
+          </span>
           <Button
             type="button"
+            size="sm"
             disabled={saving}
             onClick={() =>
               void onSave({

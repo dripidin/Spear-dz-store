@@ -2,8 +2,10 @@
 
 import * as React from "react";
 
-import { Eye, EyeOff, Link2, Loader2, RefreshCw, Unlink } from "lucide-react";
+import { Eye, EyeOff, Link2, Loader2, RefreshCw, Save, Unlink } from "lucide-react";
 
+import { Badge as ReuiBadge } from "@/components/reui/badge";
+import { Frame, FramePanel } from "@/components/reui/frame";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -164,12 +166,23 @@ const DOT_CLASS_BY_TONE: Record<StatusTone, string> = {
   muted: "bg-muted-foreground/50",
 };
 
+const BADGE_VARIANT_BY_TONE = {
+  success: "success-light",
+  warning: "warning-light",
+  destructive: "destructive-light",
+  muted: "outline",
+} as const;
+
 function StatusDotText({ tone, label }: { tone: StatusTone; label: string }) {
   return (
-    <span className="inline-flex items-center gap-1.5 text-muted-foreground text-xs">
+    <ReuiBadge
+      variant={BADGE_VARIANT_BY_TONE[tone]}
+      size="sm"
+      className="max-w-full gap-1.5 whitespace-normal text-start leading-snug"
+    >
       <span className={`inline-block size-1.5 shrink-0 rounded-full ${DOT_CLASS_BY_TONE[tone]}`} aria-hidden="true" />
-      <span>{label}</span>
-    </span>
+      <span className="break-words">{label}</span>
+    </ReuiBadge>
   );
 }
 
@@ -188,27 +201,31 @@ function SettingsGroup({
 }) {
   if (fullWidth) {
     return (
-      <section aria-labelledby={id} className="space-y-4">
+      <section aria-labelledby={id} className="space-y-3">
         <div className="space-y-1">
           <h2 id={id} className="font-semibold text-foreground text-sm">
             {title}
           </h2>
           {description ? <p className="text-muted-foreground text-xs leading-relaxed">{description}</p> : null}
         </div>
-        <div className="rounded-lg bg-muted/40 p-6">{children}</div>
+        <Frame spacing="xs" className="min-w-0 w-full">
+          <FramePanel className="p-3.5 sm:p-4">{children}</FramePanel>
+        </Frame>
       </section>
     );
   }
 
   return (
-    <section aria-labelledby={id} className="grid grid-cols-1 gap-6 md:grid-cols-4 md:gap-8">
-      <div className="space-y-1 md:col-span-1">
+    <section aria-labelledby={id} className="grid grid-cols-1 gap-3 md:grid-cols-4 md:gap-6">
+      <div className="min-w-0 space-y-1 md:col-span-1">
         <h2 id={id} className="font-semibold text-foreground text-sm">
           {title}
         </h2>
         {description ? <p className="text-muted-foreground text-xs leading-relaxed">{description}</p> : null}
       </div>
-      <div className="rounded-lg bg-muted/40 p-6 md:col-span-3">{children}</div>
+      <Frame spacing="xs" className="min-w-0 w-full md:col-span-3">
+        <FramePanel className="p-3.5 sm:p-4">{children}</FramePanel>
+      </Frame>
     </section>
   );
 }
@@ -372,7 +389,7 @@ export function MetaSettingsSection({
   const displayedMask = tokenMask && tokenMask.trim().length > 0 ? tokenMask : "••••••••";
 
   return (
-    <div className="space-y-12" dir="rtl">
+    <div className="space-y-8" dir="rtl">
       {/* 1) Connection */}
       <SettingsGroup id="meta-connection-heading" title="الاتصال" description="معرّف البكسل ورمز الوصول وسعر الصرف.">
         <div className="space-y-5">
@@ -535,10 +552,10 @@ export function MetaSettingsSection({
 
           <Separator />
 
-          <div className="flex justify-end">
-            <Button type="button" onClick={onSave} disabled={saving}>
-              {saving && <Loader2 className="size-4 animate-spin" />}
-              حفظ التغييرات
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button type="button" size="sm" onClick={onSave} disabled={saving} className="gap-1.5">
+              {saving && <Loader2 className="size-3.5 animate-spin" />}
+              <span>حفظ التغييرات</span>
             </Button>
           </div>
         </div>
@@ -636,10 +653,10 @@ export function MetaSettingsSection({
 
           <Separator />
 
-          <div className="flex justify-end">
-            <Button type="button" onClick={onSave} disabled={saving}>
-              {saving && <Loader2 className="size-4 animate-spin" />}
-              حفظ التتبع
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button type="button" size="sm" onClick={onSave} disabled={saving} className="gap-1.5">
+              {saving && <Loader2 className="size-3.5 animate-spin" />}
+              <span>حفظ التتبع</span>
             </Button>
           </div>
         </div>
@@ -648,95 +665,97 @@ export function MetaSettingsSection({
       {/* 3) Events */}
       <SettingsGroup id="meta-events-heading" title="الأحداث" description="الأحداث المرسلة إلى Meta وتوقيت كل منها.">
         <div className="space-y-5">
-          <Table className="min-w-[560px] table-fixed">
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-[26%] text-start">الحدث</TableHead>
-                <TableHead className="w-[38%] text-start">متى يُرسل</TableHead>
-                <TableHead className="w-[18%] text-start">القناة</TableHead>
-                <TableHead className="w-[18%] text-end">الحالة</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              <TableRow>
-                <TableCell className="text-start font-medium font-mono text-xs">PageView</TableCell>
-                <TableCell className="whitespace-normal text-start text-muted-foreground text-xs">
-                  عند فتح أي صفحة من المتجر
-                </TableCell>
-                <TableCell className="text-start text-xs">متصفح</TableCell>
-                <TableCell className="text-end">
-                  <StatusDotText tone={enabled ? "success" : "muted"} label={enabled ? "مفعّل" : "متوقف"} />
-                </TableCell>
-              </TableRow>
+          <div className="w-full overflow-x-auto rounded-lg border bg-background">
+            <Table className="min-w-[560px] table-fixed">
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-[26%] text-start">الحدث</TableHead>
+                  <TableHead className="w-[38%] text-start">متى يُرسل</TableHead>
+                  <TableHead className="w-[18%] text-start">القناة</TableHead>
+                  <TableHead className="w-[18%] text-end">الحالة</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                <TableRow>
+                  <TableCell className="text-start font-medium font-mono text-xs">PageView</TableCell>
+                  <TableCell className="whitespace-normal text-start text-muted-foreground text-xs">
+                    عند فتح أي صفحة من المتجر
+                  </TableCell>
+                  <TableCell className="text-start text-xs">متصفح</TableCell>
+                  <TableCell className="text-end">
+                    <StatusDotText tone={enabled ? "success" : "muted"} label={enabled ? "مفعّل" : "متوقف"} />
+                  </TableCell>
+                </TableRow>
 
-              <TableRow>
-                <TableCell className="text-start font-medium font-mono text-xs">ViewContent</TableCell>
-                <TableCell className="whitespace-normal text-start text-muted-foreground text-xs">
-                  عند عرض صفحة منتج
-                </TableCell>
-                <TableCell className="text-start text-xs">متصفح</TableCell>
-                <TableCell className="text-end">
-                  <StatusDotText tone={enabled ? "success" : "muted"} label={enabled ? "مفعّل" : "متوقف"} />
-                </TableCell>
-              </TableRow>
+                <TableRow>
+                  <TableCell className="text-start font-medium font-mono text-xs">ViewContent</TableCell>
+                  <TableCell className="whitespace-normal text-start text-muted-foreground text-xs">
+                    عند عرض صفحة منتج
+                  </TableCell>
+                  <TableCell className="text-start text-xs">متصفح</TableCell>
+                  <TableCell className="text-end">
+                    <StatusDotText tone={enabled ? "success" : "muted"} label={enabled ? "مفعّل" : "متوقف"} />
+                  </TableCell>
+                </TableRow>
 
-              <TableRow>
-                <TableCell className="text-start font-medium font-mono text-xs">InitiateCheckout</TableCell>
-                <TableCell className="whitespace-normal text-start text-muted-foreground text-xs">
-                  عند أول تفاعل حقيقي مع النموذج (محكوم بفحوصات السبام)
-                </TableCell>
-                <TableCell className="text-start text-xs">متصفح</TableCell>
-                <TableCell className="text-end">
-                  <StatusDotText tone={enabled ? "success" : "muted"} label={enabled ? "مفعّل" : "متوقف"} />
-                </TableCell>
-              </TableRow>
+                <TableRow>
+                  <TableCell className="text-start font-medium font-mono text-xs">InitiateCheckout</TableCell>
+                  <TableCell className="whitespace-normal text-start text-muted-foreground text-xs">
+                    عند أول تفاعل حقيقي مع النموذج (محكوم بفحوصات السبام)
+                  </TableCell>
+                  <TableCell className="text-start text-xs">متصفح</TableCell>
+                  <TableCell className="text-end">
+                    <StatusDotText tone={enabled ? "success" : "muted"} label={enabled ? "مفعّل" : "متوقف"} />
+                  </TableCell>
+                </TableRow>
 
-              <TableRow>
-                <TableCell className="text-start font-medium font-mono text-xs">Purchase</TableCell>
-                <TableCell className="whitespace-normal text-start text-muted-foreground text-xs">
-                  عند استلام طلب حقيقي أو استعادة طلب من السبام
-                </TableCell>
-                <TableCell className="text-start text-xs">متصفح / خادم</TableCell>
-                <TableCell className="text-end">
-                  <StatusDotText
-                    tone={enabled || capiEnabled ? "success" : "muted"}
-                    label={enabled || capiEnabled ? "مفعّل" : "متوقف"}
-                  />
-                </TableCell>
-              </TableRow>
-
-              <TableRow>
-                <TableCell className="text-start font-medium font-mono text-xs">OrderDelivered</TableCell>
-                <TableCell className="whitespace-normal text-start text-muted-foreground text-xs">
-                  عند تسليم الطلب خلال آخر 7 أيام (COD)
-                </TableCell>
-                <TableCell className="text-start text-xs">خادم</TableCell>
-                <TableCell className="text-end">
-                  <div className="inline-flex items-center justify-end gap-2">
-                    <Label
-                      htmlFor="meta-order-delivered-toggle"
-                      className="cursor-pointer font-normal text-muted-foreground text-xs"
-                    >
-                      {orderDeliveredEnabled ? "مفعّل" : "متوقف"}
-                    </Label>
-                    <Switch
-                      id="meta-order-delivered-toggle"
-                      size="sm"
-                      checked={orderDeliveredEnabled}
-                      onCheckedChange={onOrderDeliveredEnabledChange}
+                <TableRow>
+                  <TableCell className="text-start font-medium font-mono text-xs">Purchase</TableCell>
+                  <TableCell className="whitespace-normal text-start text-muted-foreground text-xs">
+                    عند استلام طلب حقيقي أو استعادة طلب من السبام
+                  </TableCell>
+                  <TableCell className="text-start text-xs">متصفح / خادم</TableCell>
+                  <TableCell className="text-end">
+                    <StatusDotText
+                      tone={enabled || capiEnabled ? "success" : "muted"}
+                      label={enabled || capiEnabled ? "مفعّل" : "متوقف"}
                     />
-                  </div>
-                </TableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
+                  </TableCell>
+                </TableRow>
+
+                <TableRow>
+                  <TableCell className="text-start font-medium font-mono text-xs">OrderDelivered</TableCell>
+                  <TableCell className="whitespace-normal text-start text-muted-foreground text-xs">
+                    عند تسليم الطلب خلال آخر 7 أيام (COD)
+                  </TableCell>
+                  <TableCell className="text-start text-xs">خادم</TableCell>
+                  <TableCell className="text-end">
+                    <div className="inline-flex items-center justify-end gap-2">
+                      <Label
+                        htmlFor="meta-order-delivered-toggle"
+                        className="cursor-pointer font-normal text-muted-foreground text-xs"
+                      >
+                        {orderDeliveredEnabled ? "مفعّل" : "متوقف"}
+                      </Label>
+                      <Switch
+                        id="meta-order-delivered-toggle"
+                        size="sm"
+                        checked={orderDeliveredEnabled}
+                        onCheckedChange={onOrderDeliveredEnabledChange}
+                      />
+                    </div>
+                  </TableCell>
+                </TableRow>
+              </TableBody>
+            </Table>
+          </div>
 
           <Separator />
 
-          <div className="flex justify-end">
-            <Button type="button" onClick={onSave} disabled={saving}>
-              {saving && <Loader2 className="size-4 animate-spin" />}
-              حفظ الأحداث
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button type="button" size="sm" onClick={onSave} disabled={saving} className="gap-1.5">
+              {saving && <Loader2 className="size-3.5 animate-spin" />}
+              <span>حفظ الأحداث</span>
             </Button>
           </div>
         </div>
@@ -1014,33 +1033,35 @@ export function MetaSettingsSection({
           })()}
 
           {adsConnected && adsCampaigns.length > 0 ? (
-            <Table className="min-w-[480px] table-fixed">
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-[42%] text-start">الحملة</TableHead>
-                  <TableHead className="w-[20%] text-start">الحالة</TableHead>
-                  <TableHead className="w-[22%] text-end">الإنفاق</TableHead>
-                  <TableHead className="w-[16%] text-end">الطلبات</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {adsCampaigns.map((c) => (
-                  <TableRow key={c.campaignId}>
-                    <TableCell className="truncate text-start text-sm">{c.campaignName}</TableCell>
-                    <TableCell className="text-start">
-                      <StatusDotText
-                        tone={c.status === "ACTIVE" ? "success" : "muted"}
-                        label={c.status === "ACTIVE" ? "نشطة" : "متوقفة"}
-                      />
-                    </TableCell>
-                    <TableCell className="text-end font-mono text-xs tabular-nums" dir="ltr">
-                      {c.spendDzd.toLocaleString("fr-DZ")} DZD
-                    </TableCell>
-                    <TableCell className="text-end font-mono text-xs tabular-nums">{c.totalOrders}</TableCell>
+            <div className="w-full overflow-x-auto rounded-lg border bg-background">
+              <Table className="min-w-[480px] table-fixed">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-[42%] text-start">الحملة</TableHead>
+                    <TableHead className="w-[20%] text-start">الحالة</TableHead>
+                    <TableHead className="w-[22%] text-end">الإنفاق</TableHead>
+                    <TableHead className="w-[16%] text-end">الطلبات</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {adsCampaigns.map((c) => (
+                    <TableRow key={c.campaignId}>
+                      <TableCell className="truncate text-start text-sm">{c.campaignName}</TableCell>
+                      <TableCell className="text-start">
+                        <StatusDotText
+                          tone={c.status === "ACTIVE" ? "success" : "muted"}
+                          label={c.status === "ACTIVE" ? "نشطة" : "متوقفة"}
+                        />
+                      </TableCell>
+                      <TableCell className="text-end font-mono text-xs tabular-nums" dir="ltr">
+                        {c.spendDzd.toLocaleString("fr-DZ")} DZD
+                      </TableCell>
+                      <TableCell className="text-end font-mono text-xs tabular-nums">{c.totalOrders}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           ) : (
             <p className="text-muted-foreground text-sm">عدم الاتصال لا يؤثر على إرسال الأحداث.</p>
           )}
@@ -1175,14 +1196,27 @@ export function MetaSettingsSection({
 
           <Separator />
 
-          <div className="flex justify-end">
-            <Button type="button" onClick={onSave} disabled={saving}>
-              {saving && <Loader2 className="size-4 animate-spin" />}
-              حفظ بيانات الإعلانات والتطبيق
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button type="button" size="sm" onClick={onSave} disabled={saving} className="gap-1.5">
+              {saving && <Loader2 className="size-3.5 animate-spin" />}
+              <span>حفظ بيانات الإعلانات والتطبيق</span>
             </Button>
           </div>
         </div>
       </SettingsGroup>
+
+      <div className="sticky bottom-2 z-20 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/25 bg-card/95 p-2.5 shadow-md backdrop-blur">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <ReuiBadge variant="primary-light" size="sm">
+            Meta Pixel &amp; CAPI
+          </ReuiBadge>
+          <span className="truncate">احفظ التعديلات لتثبيتها على الخادم.</span>
+        </div>
+        <Button type="button" size="sm" onClick={onSave} disabled={saving} className="gap-1.5">
+          {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
+          <span>حفظ إعدادات Meta</span>
+        </Button>
+      </div>
     </div>
   );
 }

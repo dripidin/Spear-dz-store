@@ -7,10 +7,10 @@ import { useRouter } from "next/navigation";
 
 import { Cable, RefreshCw, Settings2, ShoppingBag } from "lucide-react";
 
-import { Badge } from "@/components/reui/badge";
+import { OperationalPageHeader } from "@/app/(main)/dashboard/_components/operational-page-header";
+import { Badge as ReuiBadge } from "@/components/reui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
 
 import {
   type EcommerceChannel,
@@ -69,111 +69,108 @@ function EcommerceOverviewContent() {
   }, [router]);
 
   return (
-    <div className="flex flex-col gap-4" dir="rtl">
-      {/* المنطقة الحارة: مؤشر المتجر الحي + إجراء التنفيذ الأساسي الوحيد + أدوات التصفية */}
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-2">
-            <h1 className="font-bold text-2xl sm:text-3xl leading-none tracking-tight">الرئيسية</h1>
-            <Badge variant="success-light" size="sm">
-              بث حي
-            </Badge>
-          </div>
-          <p className="text-muted-foreground text-xs sm:text-sm tabular-nums">
-            {formattedToday} • عرض {filteredOrders.length.toLocaleString("en-US")} من أصل{" "}
-            {allOrders.length.toLocaleString("en-US")} طلبية
-          </p>
-        </div>
+    <div className="flex flex-col gap-5" dir="rtl">
+      <OperationalPageHeader
+        title="الرئيسية"
+        subtitle="نظرة حية على الطلبيات والمؤشرات التشغيلية مع تصفية حسب الفترة ومصدر الطلب."
+        meta={
+          <>
+            <ReuiBadge variant="success-light" size="lg" className="gap-1.5">
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-success" />
+              <span>بث حي</span>
+            </ReuiBadge>
+            <ReuiBadge variant="secondary" size="lg" className="tabular-nums">
+              عرض {filteredOrders.length.toLocaleString("en-US")} من {allOrders.length.toLocaleString("en-US")} طلبية
+            </ReuiBadge>
+            <ReuiBadge variant="outline" size="lg" className="tabular-nums">
+              {formattedToday}
+            </ReuiBadge>
+          </>
+        }
+        actions={
+          <>
+            <Button nativeButton={false} render={<Link href="/dashboard/orders" />} size="sm" className="gap-1.5">
+              <ShoppingBag className="size-3.5" />
+              <span>الطلبيات</span>
+            </Button>
+            <Button
+              nativeButton={false}
+              render={<Link href="/dashboard/gateways" />}
+              size="sm"
+              variant="outline"
+              className="gap-1.5"
+            >
+              <Cable className="size-3.5" />
+              <span>البوابات</span>
+            </Button>
+            <Select
+              items={PERIOD_ITEMS}
+              value={period}
+              onValueChange={(value) => {
+                if (value) setPeriod(value as EcommercePeriod);
+              }}
+            >
+              <SelectTrigger className="w-full sm:w-36" id="ecommerce-period" size="sm">
+                <SelectValue placeholder="كل الأوقات" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {PERIOD_ITEMS.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
 
-        <div className="flex flex-wrap items-center justify-start gap-2 lg:w-fit lg:justify-end">
-          <Button
-            nativeButton={false}
-            render={<Link href="/dashboard/orders" />}
-            size="sm"
-            variant="default"
-            className="gap-1.5"
-          >
-            <ShoppingBag className="size-3.5" />
-            <span>الطلبيات</span>
-          </Button>
-          <Button
-            nativeButton={false}
-            render={<Link href="/dashboard/gateways" />}
-            size="sm"
-            variant="outline"
-            className="gap-1.5"
-          >
-            <Cable className="size-3.5" />
-            <span>البوابات</span>
-          </Button>
-          <Select
-            items={PERIOD_ITEMS}
-            value={period}
-            onValueChange={(value) => {
-              if (value) setPeriod(value as EcommercePeriod);
-            }}
-          >
-            <SelectTrigger className="w-36" id="ecommerce-period" size="sm">
-              <SelectValue placeholder="كل الأوقات" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {PERIOD_ITEMS.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
+            <Select
+              items={CHANNEL_ITEMS}
+              value={channel}
+              onValueChange={(value) => {
+                if (value) setChannel(value as EcommerceChannel);
+              }}
+            >
+              <SelectTrigger className="w-full sm:w-40" id="ecommerce-channel" size="sm">
+                <SelectValue placeholder="كل القنوات" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {CHANNEL_ITEMS.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
 
-          <Select
-            items={CHANNEL_ITEMS}
-            value={channel}
-            onValueChange={(value) => {
-              if (value) setChannel(value as EcommerceChannel);
-            }}
-          >
-            <SelectTrigger className="w-40" id="ecommerce-channel" size="sm">
-              <SelectValue placeholder="كل القنوات" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {CHANNEL_ITEMS.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => void refreshAll()}
+              disabled={isRefreshing}
+              className="gap-1.5"
+              aria-label="تحديث البيانات"
+            >
+              <RefreshCw className={`size-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
+              <span>تحديث</span>
+            </Button>
 
-          <Separator orientation="vertical" className="hidden h-6 sm:block" />
-
-          <Button
-            type="button"
-            size="icon-sm"
-            variant="outline"
-            onClick={() => void refreshAll()}
-            disabled={isRefreshing}
-            title="تحديث البيانات"
-            aria-label="تحديث البيانات"
-          >
-            <RefreshCw className={`size-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
-          </Button>
-
-          <Button
-            nativeButton={false}
-            render={<Link href="/dashboard/settings" />}
-            size="icon-sm"
-            variant="outline"
-            title="إعدادات المتجر"
-            aria-label="إعدادات المتجر"
-          >
-            <Settings2 className="size-3.5" />
-          </Button>
-        </div>
-      </div>
+            <Button
+              nativeButton={false}
+              render={<Link href="/dashboard/settings" />}
+              size="sm"
+              variant="outline"
+              className="gap-1.5"
+            >
+              <Settings2 className="size-3.5" />
+              <span>الإعدادات</span>
+            </Button>
+          </>
+        }
+      />
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
         <KpiStrip />

@@ -192,7 +192,7 @@ export function ShipmentsTable({
                   onSelectWilaya(val === "all" ? null : parseInt(val, 10));
                 }}
               >
-                <SelectTrigger className="h-8 text-xs bg-background">
+                <SelectTrigger className="h-8 w-full bg-background text-xs">
                   <SelectValue placeholder="تصفية حسب الولاية..." />
                 </SelectTrigger>
                 <SelectContent className="max-h-56">
@@ -241,7 +241,7 @@ export function ShipmentsTable({
                   if (value) setRedexFilter(value);
                 }}
               >
-                <SelectTrigger className="h-8 text-xs bg-background">
+                <SelectTrigger className="h-8 w-full bg-background text-xs">
                   <SelectValue placeholder="حالة بوليصة Redex..." />
                 </SelectTrigger>
                 <SelectContent>

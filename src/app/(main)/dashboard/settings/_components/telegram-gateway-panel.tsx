@@ -196,15 +196,7 @@ export function TelegramGatewayPanel({
               <span>فحص اتصال البوت (getMe)</span>
             </Button>
           </div>
-          <Button
-            type="button"
-            size="sm"
-            onClick={onSave}
-            disabled={saving}
-            className={`h-8 gap-1.5 text-white text-xs ${
-              verifiedReadyToSave ? "bg-emerald-600 hover:bg-emerald-700" : "bg-blue-600 hover:bg-blue-700"
-            }`}
-          >
+          <Button type="button" size="sm" onClick={onSave} disabled={saving} className="h-8 gap-1.5 text-xs">
             {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
             <span>{verifiedReadyToSave ? "حفظ إعدادات تيليجرام بعد الفحص" : "حفظ إعدادات تيليجرام"}</span>
           </Button>
@@ -248,16 +240,9 @@ export function TelegramGatewayPanel({
         </div>
       </CardContent>
 
-      <CardFooter className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            onClick={onSave}
-            disabled={saving}
-            className={`h-8 gap-1.5 text-white text-xs ${
-              verifiedReadyToSave ? "bg-emerald-600 hover:bg-emerald-700" : "bg-blue-600 hover:bg-blue-700"
-            }`}
-          >
+      <CardFooter className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 rounded-b-xl border-t bg-card/95 px-4 py-2.5 backdrop-blur">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <Button size="sm" onClick={onSave} disabled={saving} className="h-8 gap-1.5 text-xs">
             {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
             <span>{verifiedReadyToSave ? "حفظ إعدادات تيليجرام بعد الفحص" : "حفظ إعدادات تيليجرام"}</span>
           </Button>

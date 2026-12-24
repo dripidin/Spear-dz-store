@@ -22,12 +22,13 @@ import {
 
 import { confirmAction } from "@/components/confirm-action-host";
 import { MediaPickerDialog } from "@/components/media/media-picker-dialog";
+import { Badge as ReuiBadge } from "@/components/reui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FileDropzone } from "@/components/uploads/file-dropzone";
 import { DEFAULT_IMAGE_STUDIO_CONFIG, type ImageStudioProviderConfig } from "@/lib/ai/image-studio-config";
@@ -65,6 +66,17 @@ import {
   TIKTOK_API_ENDPOINTS,
   type TikTokConnectionBadgeSummary,
 } from "./tiktok-leads-types";
+
+const STORE_LANGUAGE_OPTIONS = [
+  { value: "ar", label: "العربية" },
+  { value: "fr", label: "Français" },
+  { value: "en", label: "English" },
+];
+
+const STORE_LANGUAGE_MODE_OPTIONS = [
+  { value: "fixed", label: "الإبقاء على لغة المتجر" },
+  { value: "device", label: "حسب لغة جهاز الزبون" },
+];
 
 interface PublicSettingsPayload {
   redex?: {
@@ -1697,25 +1709,46 @@ export function SettingsIntegrations({ mode = "settings" }: { mode?: "settings" 
             className="h-8 font-bold text-sm"
           />
           <div className="grid w-full gap-2 sm:grid-cols-2">
-            <select
-              aria-label="لغة المتجر"
+            <Select
+              items={STORE_LANGUAGE_OPTIONS}
               value={storeLanguage}
-              onChange={(e) => setStoreLanguage(e.target.value as "ar" | "fr" | "en")}
-              className="h-8 rounded-md border bg-background px-2 text-xs"
+              onValueChange={(value) => {
+                if (value) setStoreLanguage(value as "ar" | "fr" | "en");
+              }}
             >
-              <option value="ar">العربية</option>
-              <option value="fr">Français</option>
-              <option value="en">English</option>
-            </select>
-            <select
-              aria-label="وضع لغة المتجر"
+              <SelectTrigger aria-label="لغة المتجر" size="sm" className="w-full text-xs">
+                <SelectValue placeholder="لغة المتجر" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {STORE_LANGUAGE_OPTIONS.map((option) => (
+                    <SelectItem key={option.value} value={option.value} className="text-xs">
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+            <Select
+              items={STORE_LANGUAGE_MODE_OPTIONS}
               value={languageMode}
-              onChange={(e) => setLanguageMode(e.target.value as "fixed" | "device")}
-              className="h-8 rounded-md border bg-background px-2 text-xs"
+              onValueChange={(value) => {
+                if (value) setLanguageMode(value as "fixed" | "device");
+              }}
             >
-              <option value="fixed">الإبقاء على لغة المتجر</option>
-              <option value="device">حسب لغة جهاز الزبون</option>
-            </select>
+              <SelectTrigger aria-label="وضع لغة المتجر" size="sm" className="w-full text-xs">
+                <SelectValue placeholder="وضع لغة المتجر" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {STORE_LANGUAGE_MODE_OPTIONS.map((option) => (
+                    <SelectItem key={option.value} value={option.value} className="text-xs">
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
           </div>
           <Button
             type="button"
@@ -2058,16 +2091,18 @@ export function SettingsIntegrations({ mode = "settings" }: { mode?: "settings" 
                       <div className="font-bold text-foreground">{gw.title}</div>
                       <div className="text-[11px] text-muted-foreground">{gw.metaLabel}</div>
                     </div>
-                    <Badge
-                      variant="outline"
-                      className={
+                    <ReuiBadge
+                      variant={
                         gw.state === "connected"
-                          ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                          : "text-muted-foreground"
+                          ? "success-light"
+                          : gw.state === "not_configured"
+                            ? "outline"
+                            : "warning-light"
                       }
+                      size="xs"
                     >
                       {gw.statusLabel ?? (gw.state === "connected" ? "متصل" : "مراجعة")}
-                    </Badge>
+                    </ReuiBadge>
                   </Link>
                 ))}
               </div>

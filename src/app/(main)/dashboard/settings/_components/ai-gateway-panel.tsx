@@ -4,16 +4,27 @@ import * as React from "react";
 
 import { AlertCircle, Bot, Check, CheckCircle2, Copy, Eye, EyeOff, Loader2, Save, Trash2, Zap } from "lucide-react";
 
+import { Badge as ReuiBadge } from "@/components/reui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import type { ImageStudioProviderConfig } from "@/lib/ai/image-studio-config";
 
 import { ImageStudioProviderCard } from "./image-studio-provider-card";
+
+const GEMINI_MODEL_OPTIONS = [
+  { value: "auto", label: "auto (الاختيار التلقائي الذكي لأسرع نموذج شغال — موصى به)" },
+  { value: "gemini-flash-lite-latest", label: "gemini-flash-lite-latest (Fast Live ~1.2s)" },
+  { value: "gemini-3.5-flash-lite", label: "gemini-3.5-flash-lite (Live ~3.2s)" },
+  { value: "gemini-3.5-flash", label: "gemini-3.5-flash (Live ~7.4s)" },
+  { value: "gemini-3.8-flash", label: "gemini-3.8-flash" },
+  { value: "gemini-3.1-pro-preview", label: "gemini-3.1-pro-preview" },
+];
 
 export interface GeminiTestSnapshot {
   totalOrders: number;
@@ -196,20 +207,26 @@ export function AiGatewayPanel({
               <Label htmlFor="gemini-tab-model" className="font-semibold text-xs">
                 نموذج Gemini المعتمد (Model):
               </Label>
-              <select
-                id="gemini-tab-model"
+              <Select
+                items={GEMINI_MODEL_OPTIONS}
                 value={model}
-                onChange={(e) => onModelChange(e.target.value)}
-                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 font-mono text-xs shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                dir="ltr"
+                onValueChange={(value) => {
+                  if (value) onModelChange(value);
+                }}
               >
-                <option value="auto">auto (الاختيار التلقائي الذكي لأسرع نموذج شغال — موصى به)</option>
-                <option value="gemini-flash-lite-latest">gemini-flash-lite-latest (Fast Live ~1.2s)</option>
-                <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Live ~3.2s)</option>
-                <option value="gemini-3.5-flash">gemini-3.5-flash (Live ~7.4s)</option>
-                <option value="gemini-3.8-flash">gemini-3.8-flash</option>
-                <option value="gemini-3.1-pro-preview">gemini-3.1-pro-preview</option>
-              </select>
+                <SelectTrigger id="gemini-tab-model" className="h-9 w-full font-mono text-xs" dir="ltr">
+                  <SelectValue placeholder="اختر نموذج Gemini" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {GEMINI_MODEL_OPTIONS.map((option) => (
+                      <SelectItem key={option.value} value={option.value} className="font-mono text-xs" dir="ltr">
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
             </div>
           </div>
 
@@ -220,9 +237,9 @@ export function AiGatewayPanel({
                   مفتاح Gemini API Key (X-goog-api-key):
                 </Label>
                 {isConfigured && (
-                  <Badge variant="outline" className="border-emerald-300 text-[10px] text-emerald-600">
+                  <ReuiBadge variant="success-light" size="xs">
                     🔒 محفوظ ومحمي على الخادم
-                  </Badge>
+                  </ReuiBadge>
                 )}
               </div>
               <div className="flex items-center gap-2">
@@ -344,15 +361,9 @@ export function AiGatewayPanel({
           )}
         </CardContent>
 
-        <CardFooter className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              onClick={onSave}
-              disabled={saving}
-              className="h-8 gap-1.5 bg-emerald-600 text-white text-xs hover:bg-emerald-700"
-            >
+        <CardFooter className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 rounded-b-xl border-t bg-card/95 px-4 py-2.5 backdrop-blur">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <Button type="button" size="sm" onClick={onSave} disabled={saving} className="h-8 gap-1.5 text-xs">
               {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
               <span>حفظ إعدادات SPEAR DZ Agent AI</span>
             </Button>
